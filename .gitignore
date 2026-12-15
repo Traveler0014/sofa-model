@@ -1,0 +1,5 @@
+# 构建产物（Blender 渲染 / glb / blend，约 21 MB）——用 build_blender.py + make_svg.py 可重建
+out/
+__pycache__/
+*.blend1
+render.log
