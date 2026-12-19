@@ -218,8 +218,8 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
         if slice_x is not None:
             bx0, bx1 = slice_x
         board = box(f"board_{zi}", bx0, bx1, yb0, yb1, zt - SH["board_t"], zt, M["board"])
-        # Round the outer board edges before cutting slots; beveling after booleans
-        # can create non-manifold edges at slot corners.
+        # Round the outer board edges before cutting notches; beveling after booleans
+        # can create non-manifold edges at notch corners.
         bevel = board.modifiers.new("edge_radius", 'BEVEL')
         bevel.width = SH["edge_radius"]
         bevel.segments = 3
@@ -227,23 +227,37 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
         bevel.angle_limit = math.radians(30)
         bpy.context.view_layer.objects.active = board
         bpy.ops.object.modifier_apply(modifier=bevel.name)
-        # Every board is slotted; the top board engages the uprights by 25mm.
+        # Every board has rear-open U notches; the top board engages the uprights.
         if slice_x is None:
-            slot_w, slot_d, slot_cy = SP.SLOT_W, SP.SLOT_D, SP.SLOT_CENTER_Y
             for c in centers:
-                cutter = box(f"slot_cutter_{zi}_{c:.3f}",
-                             c - slot_w / 2, c + slot_w / 2,
-                             yb0 + slot_cy - slot_d / 2, yb0 + slot_cy + slot_d / 2,
+                cutter = box(f"notch_cutter_{zi}_{c:.3f}",
+                             c - SP.NOTCH_W / 2, c + SP.NOTCH_W / 2,
+                             yb0 - 0.01, yb0 + SP.NOTCH_DEPTH,
                              zt - SH["board_t"] - 0.01, zt + 0.01, M["steel"])
-                cut_bevel = cutter.modifiers.new("slot_corner_r", 'BEVEL')
-                cut_bevel.width = SH["slot_corner_r"]
+                cut_bevel = cutter.modifiers.new("notch_corner_r", 'BEVEL')
+                cut_bevel.width = SH["notch_corner_r"]
                 cut_bevel.segments = 4
                 cut_bevel.limit_method = 'ANGLE'
                 cut_bevel.angle_limit = math.radians(30)
                 bpy.context.view_layer.objects.active = cutter
                 bpy.ops.object.modifier_apply(modifier=cut_bevel.name)
                 bpy.context.view_layer.objects.active = board
-                mod = board.modifiers.new(f"slot_{c:.3f}", 'BOOLEAN')
+                mod = board.modifiers.new(f"notch_{c:.3f}", 'BOOLEAN')
+                mod.operation = 'DIFFERENCE'
+                mod.solver = 'EXACT'
+                mod.object = cutter
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+                bpy.data.objects.remove(cutter, do_unlink=True)
+            # Bottom pilot holes for the bracket screws.
+            for c in centers:
+                bpy.ops.mesh.primitive_cylinder_add(
+                    vertices=24, radius=SP.FIXING["pilot_diameter"] / 2,
+                    depth=SP.FIXING["pilot_depth"],
+                    location=(c, SP.SCREW_Y, zt - SH["board_t"] + SP.FIXING["pilot_depth"] / 2))
+                cutter = bpy.context.object
+                cutter.name = f"pilot_cutter_{zi}_{c:.3f}"
+                bpy.context.view_layer.objects.active = board
+                mod = board.modifiers.new(f"pilot_{c:.3f}", 'BOOLEAN')
                 mod.operation = 'DIFFERENCE'
                 mod.solver = 'EXACT'
                 mod.object = cutter
@@ -257,6 +271,22 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
                 z_arm_top - SH["bracket_th"], z_arm_top, M["steel"])
             box(f"brk_plate_{zi}_{c:.3f}", arm_x0, arm_x1, y_up1, y_up1 + 0.004,
                 z_arm_top - SH["bracket_plate_h"], z_arm_top, M["steel"])
+            # Schematic screw from below the bracket into the board.
+            screw_len = SH["bracket_th"] + SP.FIXING["penetration"]
+            screw_z0 = z_arm_top - SH["bracket_th"]
+            bpy.ops.mesh.primitive_cylinder_add(
+                vertices=20, radius=SP.FIXING["screw_diameter"] / 2,
+                depth=screw_len, location=(c, SP.SCREW_Y, screw_z0 + screw_len / 2))
+            shaft = bpy.context.object
+            shaft.name = f"screw_{zi}_{c:.3f}"
+            shaft.data.materials.append(M["steel"])
+            bpy.ops.mesh.primitive_cylinder_add(
+                vertices=20, radius=SP.FIXING["head_diameter"] / 2,
+                depth=SP.FIXING["head_height"],
+                location=(c, SP.SCREW_Y, screw_z0 - SP.FIXING["head_height"] / 2))
+            head = bpy.context.object
+            head.name = f"screw_head_{zi}_{c:.3f}"
+            head.data.materials.append(M["steel"])
 
 
 # ============================================================ scene / render

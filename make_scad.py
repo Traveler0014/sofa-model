@@ -10,11 +10,11 @@ def f(v):
     return f"{v * 1000:.3f}".rstrip("0").rstrip(".")
 
 
-slot_x = ", ".join(f(x) for x in SP.SLOT_X)
+notch_x = ", ".join(f(x) for x in SP.NOTCH_X)
 qty = len(SH["board_top_z"])
 text = f'''// 沙发背后展示架 · 层板参数化模型（由 make_scad.py 生成）
 // 单位：mm。修改 params.json 后运行 make_scad.py 重新生成。
-// 当前为 {qty} 块同件开槽层板。
+// 当前为 {qty} 块同件 U 型开口层板，板底带 M4 螺钉导孔。
 
 $fn = 64;
 
@@ -23,13 +23,16 @@ board_depth     = {f(SP.BOARD_DEPTH)};
 board_thickness = {f(SP.BOARD_T)};
 edge_radius     = {f(SP.EDGE_RADIUS)};
 
-slot_width      = {f(SP.SLOT_W)};
-slot_depth      = {f(SP.SLOT_D)};
-slot_corner_r   = {f(SH["slot_corner_r"])};
-slot_center_y   = {f(SP.SLOT_CENTER_Y)};
-slot_centers_x  = [{slot_x}];
+notch_width     = {f(SP.NOTCH_W)};
+notch_depth     = {f(SP.NOTCH_DEPTH)};
+notch_corner_r  = {f(SH["notch_corner_r"])};
+notch_centers_x = [{notch_x}];
 
-part = "slotted"; // slotted / assembly
+pilot_diameter  = {f(SP.FIXING["pilot_diameter"])};
+pilot_depth     = {f(SP.FIXING["pilot_depth"])};
+screw_y         = {f(SP.FIXING["y_from_rear"])};
+
+part = "board"; // board / assembly
 
 module rounded_box(L, D, T, R) {{
     translate([R, R, R])
@@ -44,23 +47,29 @@ module rounded_rect_2d(w, d, r) {{
         square([w - 2*r, d - 2*r]);
 }}
 
-module slotted_board() {{
+module board() {{
     difference() {{
         rounded_box(board_length, board_depth, board_thickness, edge_radius);
-        for (x = slot_centers_x) {{
-            translate([x - slot_width/2, slot_center_y - slot_depth/2, -1])
+        // Rear-open U notch: rear rounded corners fall outside the board.
+        for (x = notch_centers_x) {{
+            translate([x - notch_width/2, -notch_corner_r, -1])
                 linear_extrude(board_thickness + 2)
-                    rounded_rect_2d(slot_width, slot_depth, slot_corner_r);
+                    rounded_rect_2d(notch_width, notch_depth + notch_corner_r, notch_corner_r);
+        }}
+        // Bottom pilot holes for bracket screws.
+        for (x = notch_centers_x) {{
+            translate([x, screw_y, -1])
+                cylinder(h = pilot_depth + 1, d = pilot_diameter);
         }}
     }}
 }}
 
-if (part == "slotted") {{
-    slotted_board();
+if (part == "board") {{
+    board();
 }} else if (part == "assembly") {{
-    translate([0, 0,   0]) slotted_board();
-    translate([0, 0, -40]) slotted_board();
-    translate([0, 0, -80]) slotted_board();
+    translate([0, 0,   0]) board();
+    translate([0, 0, -40]) board();
+    translate([0, 0, -80]) board();
 }}
 '''
 out = os.path.join(HERE, "shelf_boards.scad")

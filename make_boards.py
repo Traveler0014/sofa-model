@@ -13,16 +13,16 @@ L = SP.BOARD_LEN * 1000
 D = SP.BOARD_DEPTH * 1000
 T = SP.BOARD_T * 1000
 ER = SP.EDGE_RADIUS * 1000
-SW = SP.SLOT_W * 1000
-SD = SP.SLOT_D * 1000
-SCY = SP.SLOT_CENTER_Y * 1000
-SR = SH["slot_corner_r"] * 1000
-SLOT_X = [x * 1000 for x in SP.SLOT_X]
+NW = SP.NOTCH_W * 1000
+ND = SP.NOTCH_DEPTH * 1000
+NR = SH["notch_corner_r"] * 1000
+NOTCH_X = [x * 1000 for x in SP.NOTCH_X]
 LEVELS = [z * 1000 for z in SH["board_top_z"]]
 QTY = len(LEVELS)
-REAR_MARGIN = SP.SLOT_REAR_MARGIN * 1000
-BRACKET_END = SP.BRACKET_END_Y * 1000
-FRONT_MARGIN = SP.BOARD_FRONT_MARGIN * 1000
+FRONT_MARGIN = SP.NOTCH_FRONT_MARGIN * 1000
+PILOT_D = SP.FIXING["pilot_diameter"] * 1000
+PILOT_DEPTH = SP.FIXING["pilot_depth"] * 1000
+SCREW_Y = SP.FIXING["y_from_rear"] * 1000
 
 W, H = 1800, 1200
 parts = []
@@ -49,6 +49,11 @@ def rect(x, y, w, h, fill="none", stroke="#222", sw=1.2, rx=0, dash=None):
                  f'fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
 
 
+def path(d, fill="none", stroke="#222", sw=1.2, dash=None):
+    ds = f' stroke-dasharray="{dash}"' if dash else ""
+    parts.append(f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{ds}/>')
+
+
 def text(x, y, s, size=16, anchor="middle", color="#111", weight="400"):
     parts.append(f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" '
                  f'text-anchor="{anchor}" fill="{color}" font-weight="{weight}">{esc(s)}</text>')
@@ -68,61 +73,71 @@ def vdim(y1, y2, x, label, color=BLUE, off=8):
     text(x + off, (y1 + y2) / 2 + 5, label, 15, anchor="start", color=color, weight="600")
 
 
+def notch_path(x, y, w, d, r):
+    # Open at the rear (y); only the two front corners are rounded.
+    return (f"M {x:.1f},{y:.1f} L {x+w:.1f},{y:.1f} "
+            f"L {x+w:.1f},{y+d-r:.1f} Q {x+w:.1f},{y+d:.1f} {x+w-r:.1f},{y+d:.1f} "
+            f"L {x+r:.1f},{y+d:.1f} Q {x:.1f},{y+d:.1f} {x:.1f},{y+d-r:.1f} Z")
+
+
 def board_plan(x, y, scale):
     w, d = L * scale, D * scale
-    text(x + w / 2, y - 42, f"A · 开槽层板（全部 {QTY} 块同件）", 22, weight="700")
+    text(x + w / 2, y - 42, f"A · U 型开口层板（全部 {QTY} 块同件）", 22, weight="700")
     text(x + w / 2, y - 14, f"数量 {QTY} · {L:.0f} × {D:.0f} × {T:.0f}mm", 16, color="#555")
     rect(x, y, w, d, fill=WOOD, stroke=WOOD_DARK, sw=2)
-    text(x + 12, y + 24, "后边（贴墙）", 13, anchor="start", color="#fff", weight="600")
+    text(x + 12, y + 24, "后边（贴墙，缺口朝此边开口）", 13, anchor="start", color="#fff", weight="600")
     text(x + w - 12, y + d - 12, "前边", 13, anchor="end", color="#fff", weight="600")
-    for sx in SLOT_X:
-        rx = x + (sx - SW / 2) * scale
-        ry = y + (SCY - SD / 2) * scale
-        rect(rx, ry, SW * scale, SD * scale, fill="#fff", stroke=STEEL, sw=1.4, rx=SR * scale)
+    for sx in NOTCH_X:
+        nx = x + (sx - NW / 2) * scale
+        path(notch_path(nx, y, NW * scale, ND * scale, NR * scale), fill="#fff", stroke=STEEL, sw=1.4)
+        # Pilot hole shown hidden on the bottom face.
+        px = x + sx * scale
+        py = y + SCREW_Y * scale
+        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{PILOT_D*scale/2:.1f}" fill="none" stroke="#fff" stroke-width="1.2" stroke-dasharray="3 2"/>')
     hdim(x, x + w, y + d + 40, f"{L:.0f}")
     vdim(y, y + d, x - 42, f"{D:.0f}")
 
 
 parts.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
 text(80, 62, "沙发背后展示架 · 层板加工图", 30, anchor="start", weight="700")
-text(80, 96, f"单位：mm · 实木拼板（松木/杉木）· 板厚 {T:.0f}mm · 外棱 R{ER:.0f} · 槽口贯通", 17, anchor="start", color="#555")
+text(80, 96, f"单位：mm · 实木拼板（松木/杉木）· 板厚 {T:.0f}mm · 外棱 R{ER:.0f} · U 型缺口朝后", 17, anchor="start", color="#555")
 
 scale = 0.72
 x0, y0 = 150, 230
 board_plan(x0, y0, scale)
 
-# Chain dimensions to slot centres
+# Chain dimensions to notch centres
 chain_y = y0 - 70
-points = [0] + SLOT_X + [L]
+points = [0] + NOTCH_X + [L]
 prev = x0
 for a, b in zip(points[:-1], points[1:]):
     cur = x0 + b * scale
     hdim(prev, cur, chain_y, f"{b - a:.0f}")
     prev = cur
 
-# Slot detail callout
-sx = SLOT_X[len(SLOT_X) // 2]
+# Notch detail callout
+sx = NOTCH_X[len(NOTCH_X) // 2]
 cx = x0 + sx * scale
-cy = y0 + SCY * scale
+cy = y0 + ND * scale / 2
 line(cx, cy, cx + 120, y0 + D * scale + 92, STEEL, 1.2)
 text(cx + 128, y0 + D * scale + 98,
-     f"槽口 {SW:.0f} × {SD:.0f} 通槽 R{SR:.0f}；槽中心距后边 {SCY:.0f}",
+     f"U 型缺口 {NW:.0f}×{ND:.0f}，前内角 R{NR:.0f}；板底导孔 Ø{PILOT_D:.0f}×{PILOT_DEPTH:.0f}",
      15, anchor="start", color=STEEL, weight="600")
 
-# Slot detail panel
-text(150, 590, "B · 槽口与后余量局部放大", 22, anchor="start", weight="700")
+# Notch detail panel
+text(150, 590, "B · U 型缺口局部放大", 22, anchor="start", weight="700")
 dx, dy, ds = 170, 650, 3.0
 rect(dx, dy, 420, D * ds, fill=WOOD, stroke=WOOD_DARK, sw=2)
-slot_x = dx + 120
-slot_y = dy + (SCY - SD / 2) * ds
-rect(slot_x, slot_y, SW * ds, SD * ds, fill="#fff", stroke=STEEL, sw=2, rx=SR * ds)
+nx = dx + 120
+path(notch_path(nx, dy, NW * ds, ND * ds, NR * ds), fill="#fff", stroke=STEEL, sw=2)
 text(dx + 12, dy + 24, "后边", 13, anchor="start", color="#fff", weight="600")
-hdim(dx, slot_x, dy - 28, f"后余量 {REAR_MARGIN:.1f}")
-hdim(slot_x, slot_x + SW * ds, dy + D * ds + 35, f"{SW:.0f}")
-vdim(slot_y, slot_y + SD * ds, slot_x + SW * ds + 35, f"{SD:.0f}")
-text(dx + 470, dy + 70, f"槽心距后边 {SCY:.0f}", 16, anchor="start", color=STEEL, weight="600")
-text(dx + 470, dy + 105, f"托臂端距后边 {BRACKET_END:.0f}", 16, anchor="start", color=STEEL)
-text(dx + 470, dy + 140, f"板前余量 {FRONT_MARGIN:.0f}", 16, anchor="start", color=STEEL)
+hdim(dx, nx, dy - 28, "开口朝后")
+hdim(nx, nx + NW * ds, dy + D * ds + 35, f"{NW:.0f}")
+vdim(dy, dy + ND * ds, nx + NW * ds + 35, f"缺深 {ND:.0f}")
+text(dx + 470, dy + 70, f"前内角 R{NR:.0f}", 16, anchor="start", color=STEEL, weight="600")
+text(dx + 470, dy + 105, f"缺口前壁余 {FRONT_MARGIN:.0f}", 16, anchor="start", color=STEEL)
+text(dx + 470, dy + 140, f"导孔 Ø{PILOT_D:.0f}×{PILOT_DEPTH:.0f}", 16, anchor="start", color=STEEL)
+text(dx + 470, dy + 175, f"导孔中心距后边 {SCREW_Y:.0f}", 16, anchor="start", color=STEEL)
 
 # Side section / thickness and levels
 text(150, 900, "C · 板厚与安装标高", 22, anchor="start", weight="700")
@@ -139,18 +154,19 @@ text(base_x + L * sx / 2, base_y + 30, f"板厚 {T:.0f}mm；全部 {QTY} 块同�
 # Notes block
 nx, ny = 1050, 850
 text(nx, ny, "加工与安装说明", 22, anchor="start", weight="700")
-slot_x_text = " / ".join(f"{x:.0f}" for x in SLOT_X)
+notch_x_text = " / ".join(f"{x:.0f}" for x in NOTCH_X)
 notes = [
-    f"1. 木材：实木拼板，松木/杉木，厚度 {T:.0f}mm；表面砂光。",
-    f"2. 槽口 {SW:.0f}×{SD:.0f}mm，贯通，内角 R{SR:.0f}。",
-    f"3. 槽中心 x：{slot_x_text}mm，从板左边量起。",
-    f"4. 所有外棱 R{ER:.0f}；槽口去毛刺，避免磕碰伤人。",
-    "5. 公差：总长/总宽 ±1mm；槽位 ±0.5mm。",
-    f"6. 全部 {QTY} 块板同件；顶层板也开槽，套住立柱上端。",
-    "7. 安装时先找平立柱→装托→从柱顶套板→逐层落到托臂。",
+    f"1. 实木拼板，松木/杉木，{L:.0f}×{D:.0f}×{T:.0f}mm，表面砂光。",
+    f"2. U 型缺口 {NW:.0f}×{ND:.0f}，朝后边开口，前内角 R{NR:.0f}。",
+    f"3. 缺口中心 x：{notch_x_text}mm，从板左边量起。",
+    f"4. 所有外棱 R{ER:.0f}；缺口去毛刺，避免磕碰。",
+    f"5. 板底预钻 Ø{PILOT_D:.0f} 导孔，深 {PILOT_DEPTH:.0f}，位置同缺口中心。",
+    "6. 每块板每个托臂 1 颗 M4 木螺钉，从托臂下方往上拧。",
+    "7. 先装托→板从前方水平套入→靠墙落正→拧螺钉固定。",
+    "8. 螺钉长度按实物托臂厚+15mm 锚固，约 M4×20~25。",
 ]
 for i, note in enumerate(notes):
-    text(nx, ny + 38 + i * 30, note, 16, anchor="start", color="#333")
+    text(nx, ny + 34 + i * 28, note, 15, anchor="start", color="#333")
 
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">\n'
        + "\n".join(parts) + "\n</svg>\n")

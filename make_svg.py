@@ -121,7 +121,8 @@ def panel_A(ox, oy, s):
          (SP.UPRIGHT_TOP_Z - SH["foot_h"]) * s, fill=steel, stroke=steel, sw=1)
     # boards + brackets
     for zi, zt in enumerate(SH["board_top_z"]):
-        rect(X(WALL_GAP), Y(zt), SH["depth"] * s, SH["board_t"] * s, fill=wood, stroke=wood, sw=1)
+        rect(X(WALL_GAP + SP.NOTCH_DEPTH), Y(zt),
+             (SH["depth"] - SP.NOTCH_DEPTH) * s, SH["board_t"] * s, fill=wood, stroke=wood, sw=1)
         z_arm = zt - SH["board_t"]
         rect(X(SP.UPRIGHT_Y1), Y(z_arm), SH["bracket_len"] * s, SH["bracket_th"] * s, fill=steel, stroke=steel, sw=1)
         rect(X(SP.UPRIGHT_Y1), Y(z_arm), 0.004 * s, SH["bracket_plate_h"] * s, fill=steel, stroke=steel, sw=1)
@@ -245,6 +246,8 @@ def panel_C(ox, oy, s):
     rect(X(-SH["board_len"] / 2), Y(WALL_GAP), SH["board_len"] * s, SH["depth"] * s,
          fill="#3d2a19", stroke="#3d2a19", sw=1, op=0.85)
     for c in SH["upright_centers_x"]:
+        rect(X(c - SP.NOTCH_W / 2), Y(WALL_GAP), SP.NOTCH_W * s, SP.NOTCH_DEPTH * s,
+             fill="#ffffff", stroke="none", sw=0)
         rect(X(c - SH["upright_w"] / 2), Y(SP.UPRIGHT_Y0), SH["upright_w"] * s, SH["upright_t"] * s, fill="#111", stroke="none", sw=0)
     text(X(0), Y(WALL_GAP + SH["depth"] / 2) + 5, f"展示架 {mm(SH['board_len'])}×{mm(SH['depth'])}", 13, color="#fff", weight="600")
 

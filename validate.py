@@ -24,18 +24,21 @@ def warn(cond, msg):
 check(SP.P.get("_units") == "meters", "params.json _units must be meters")
 for key in ("depth", "board_len", "board_t", "upright_w", "upright_t",
             "upright_back_offset", "upright_top_z", "bracket_len",
-            "slot_clearance", "edge_radius", "foot_len", "foot_w", "foot_h"):
+            "notch_clearance", "notch_depth_clearance", "notch_corner_r", "edge_radius", "foot_len", "foot_w", "foot_h"):
     check(key in SP.SHELF, f"missing shelf.{key}")
 
-# Datum and interfaces
-check(SP.SLOT_REAR_MARGIN >= 0.008,
-      f"slot rear margin {SP.SLOT_REAR_MARGIN*1000:.1f}mm < 8mm")
-check(SP.BOARD_FRONT_MARGIN >= 0,
-      f"bracket end exceeds board front by {-SP.BOARD_FRONT_MARGIN*1000:.1f}mm")
-check(SP.SLOT_W > SP.SHELF["upright_w"], "slot width must clear upright")
-check(SP.SLOT_D > SP.SHELF["upright_t"], "slot depth must clear upright")
-check(SP.EDGE_RADIUS * 2 < SP.SLOT_REAR_MARGIN,
-      "edge radius consumes slot rear margin")
+# Datum and U-notch interfaces
+check(SP.NOTCH_REAR_MARGIN == 0.0, "U notch must open through the rear edge")
+check(SP.NOTCH_DEPTH > SP.UPRIGHT_BACK_OFFSET + SP.SHELF["upright_t"],
+      "U notch depth must clear the upright")
+check(abs((SP.NOTCH_DEPTH - SP.UPRIGHT_BACK_OFFSET - SP.SHELF["upright_t"]) - SP.SHELF["notch_depth_clearance"]) < 1e-9,
+      "U notch depth does not match clearance")
+check(SP.NOTCH_FRONT_MARGIN >= SP.SHELF["bracket_len"],
+      f"notch front margin {SP.NOTCH_FRONT_MARGIN*1000:.1f}mm does not cover bracket")
+check(SP.NOTCH_W > SP.SHELF["upright_w"], "notch width must clear upright")
+check(SP.SHELF["notch_corner_r"] < SP.NOTCH_W / 2, "notch corner radius too large")
+check(SP.SHELF["notch_corner_r"] <= SP.SHELF["notch_clearance"] + 0.001,
+      "notch corner radius exceeds practical clearance")
 check(SP.UPRIGHT_LEN > 0, "upright_top_z must be above foot_h")
 
 # Bracket / foot interference
@@ -49,6 +52,18 @@ bottom_top, top_top = SP.board_interval(len(SP.SHELF["board_top_z"]) - 1)
 engagement = SP.UPRIGHT_TOP_Z - bottom_top
 check(0.0 < engagement <= SP.BOARD_T + 1e-9,
       f"top board engagement {engagement*1000:.1f}mm invalid")
+
+# Screw / pilot-hole geometry
+check(SP.SCREW_EDGE_MARGIN_X >= 0.005,
+      f"screw x edge margin {SP.SCREW_EDGE_MARGIN_X*1000:.1f}mm < 5mm")
+check(SP.SCREW_TO_NOTCH_FRONT >= 0.010,
+      f"screw to notch front {SP.SCREW_TO_NOTCH_FRONT*1000:.1f}mm < 10mm")
+check(SP.SCREW_TO_BRACKET_FRONT >= 0.010,
+      f"screw to bracket front {SP.SCREW_TO_BRACKET_FRONT*1000:.1f}mm < 10mm")
+check(SP.SCREW_TO_BOARD_FRONT >= SP.FIXING["edge_margin"], "screw too close to board front")
+check(SP.SCREW_TO_BOARD_REAR >= SP.FIXING["edge_margin"], "screw too close to board rear")
+check(SP.SCREW_Y > SP.BOARD_Y0 + SP.NOTCH_DEPTH, "screw falls in notch cavity")
+check(SP.FIXING["pilot_depth"] <= SP.BOARD_T - 0.002, "pilot hole too deep")
 
 # Outlet / board conflict (estimated outlet position)
 o0, o1 = SP.outlet_interval()
@@ -116,12 +131,21 @@ if os.path.exists(stl_path):
 else:
     errors.append("missing out/board_slotted.stl")
 
+assembly_path = os.path.join(SP.HERE, "out", "shelf_boards_assembly.stl")
+if os.path.exists(assembly_path):
+    n, degenerate, bad, size = stl_stats(assembly_path)
+    check(degenerate == 0, f"assembly STL has {degenerate} degenerate triangles")
+    check(not bad, f"assembly STL is non-manifold: {len(bad)} bad edges")
+else:
+    errors.append("missing out/shelf_boards_assembly.stl")
+
 # Package / PDF presence
 for name in ("board_shop_drawing.pdf", "shelf_boards_factory_package.zip"):
     check(os.path.exists(os.path.join(SP.HERE, "out", name)), f"missing out/{name}")
 
 print(f"wall gap effective: {SP.WALL_GAP*1000:.1f}mm")
-print(f"slot: {SP.SLOT_W*1000:.1f} x {SP.SLOT_D*1000:.1f}mm, rear margin {SP.SLOT_REAR_MARGIN*1000:.1f}mm")
+print(f"U notch: {SP.NOTCH_W*1000:.1f} x {SP.NOTCH_DEPTH*1000:.1f}mm, rear-open, front margin {SP.NOTCH_FRONT_MARGIN*1000:.1f}mm")
+print(f"screw: x margin {SP.SCREW_EDGE_MARGIN_X*1000:.1f}mm, notch-front {SP.SCREW_TO_NOTCH_FRONT*1000:.1f}mm, bracket-front {SP.SCREW_TO_BRACKET_FRONT*1000:.1f}mm")
 print(f"support centre span: {SP.SUPPORT_CENTER_SPAN*1000:.1f}mm; clear span: {SP.CLEAR_SPAN*1000:.1f}mm")
 print(f"deflection @20kg: {d20*1000:.3f}mm; @30kg: {d30*1000:.3f}mm")
 for w in warnings:

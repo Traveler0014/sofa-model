@@ -65,17 +65,22 @@ img {{ display:block; width:404mm; height:281mm; object-fit:contain; margin:0 au
 svg_to_pdf("drawing.svg", "drawing.pdf")
 svg_to_pdf("board_shop_drawing.svg", "board_shop_drawing.pdf")
 
-slot_x = " / ".join(f"{x*1000:.0f}" for x in SP.SLOT_X)
+notch_x = " / ".join(f"{x*1000:.0f}" for x in SP.NOTCH_X)
 readme = f"""沙发背后展示架 · 层板加工文件
 
 单位：mm
 
 板件：
 - board_slotted.stl：全部 {len(SP.SHELF['board_top_z'])} 块同件，{SP.BOARD_LEN*1000:.0f}×{SP.BOARD_DEPTH*1000:.0f}×{SP.BOARD_T*1000:.0f}mm。
-- 槽口 {SP.SLOT_W*1000:.1f}×{SP.SLOT_D*1000:.1f}mm 通槽，内角 R{SP.SHELF['slot_corner_r']*1000:.0f}。
-- 槽中心 x：{slot_x}mm，从板左边量起。
-- 槽中心距板后边：{SP.SLOT_CENTER_Y*1000:.1f}mm。
-- 所有外棱 R{SP.EDGE_RADIUS*1000:.0f}；总长/总宽 ±1mm；槽位 ±0.5mm。
+- U 型缺口 {SP.NOTCH_W*1000:.1f}×{SP.NOTCH_DEPTH*1000:.1f}mm，朝板后边开口，前内角 R{SP.SHELF['notch_corner_r']*1000:.0f}。
+- 缺口中心 x：{notch_x}mm，从板左边量起。
+- 板底预钻 Ø{SP.FIXING['pilot_diameter']*1000:.1f} 导孔，深 {SP.FIXING['pilot_depth']*1000:.0f}mm，位置同缺口中心。
+- 所有外棱 R{SP.EDGE_RADIUS*1000:.0f}；总长/总宽 ±1mm；缺口位 ±0.5mm。
+
+固定：
+- 每块板每个托臂 1 颗 M4 木螺钉，从托臂下方往上拧。
+- 螺钉长度按实物托臂厚 + 15mm 锚固，约 M4×20~25。
+- 真实 AA 托臂多为 2~3mm 冲压钢；先确认是否自带螺钉孔。
 
 参数化源文件：
 - shelf_boards.scad：OpenSCAD 参数化模型，由 params.json 自动生成。

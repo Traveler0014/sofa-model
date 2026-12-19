@@ -12,6 +12,7 @@ P = json.load(open(os.path.join(HERE, "params.json")))
 WALL = P["wall"]
 SOFA = P["sofa"]
 SHELF = P["shelf"]
+FIXING = P["fixing"]
 
 
 def mm(v):
@@ -44,12 +45,11 @@ BOARD_DEPTH = SHELF["depth"]
 BOARD_T = SHELF["board_t"]
 EDGE_RADIUS = SHELF["edge_radius"]
 
-SLOT_W = SHELF["upright_w"] + SHELF["slot_clearance"]
-SLOT_D = SHELF["upright_t"] + SHELF["slot_clearance"]
-SLOT_CENTER_Y = UPRIGHT_BACK_OFFSET + SHELF["upright_t"] / 2
-SLOT_REAR_MARGIN = SLOT_CENTER_Y - SLOT_D / 2
-SLOT_FRONT_MARGIN = BOARD_DEPTH - (SLOT_CENTER_Y + SLOT_D / 2)
-SLOT_X = [BOARD_LEN / 2 + c for c in SHELF["upright_centers_x"]]
+NOTCH_W = SHELF["upright_w"] + SHELF["notch_clearance"]
+NOTCH_DEPTH = UPRIGHT_BACK_OFFSET + SHELF["upright_t"] + SHELF["notch_depth_clearance"]
+NOTCH_REAR_MARGIN = 0.0
+NOTCH_FRONT_MARGIN = BOARD_DEPTH - NOTCH_DEPTH
+NOTCH_X = [BOARD_LEN / 2 + c for c in SHELF["upright_centers_x"]]
 
 BRACKET_END_Y = UPRIGHT_BACK_OFFSET + SHELF["upright_t"] + SHELF["bracket_len"]
 BOARD_FRONT_MARGIN = BOARD_DEPTH - BRACKET_END_Y
@@ -81,8 +81,10 @@ def bracket_plate_bottom(i):
 
 
 def outlet_interval():
+    # Conservative vertical envelope: outlet half-height plus plug-body clearance.
+    # The board back is only ~20mm from the wall, so any z-overlap is a conflict.
     o = WALL["outlet"]
-    return o["z"] - o["h"] / 2 - o["plug_clearance"], o["z"] + o["h"] / 2 + o["plug_clearance"]
+    return o["z"] - o["h"] / 2 - o["plug_vertical_clearance"], o["z"] + o["h"] / 2 + o["plug_vertical_clearance"]
 
 
 def foot_leg_clearances():
@@ -93,6 +95,17 @@ def foot_leg_clearances():
             dx = abs(c - lx) - FOOT_HALF_W - REAR_LEG_HALF
             out.append(dx)
     return out
+
+
+# Screw / pilot-hole geometry
+SCREW_X = list(CENTERS)
+SCREW_Y = BOARD_Y0 + FIXING["y_from_rear"]
+SCREW_TO_NOTCH_FRONT = SCREW_Y - (BOARD_Y0 + NOTCH_DEPTH)
+SCREW_TO_BRACKET_FRONT = (UPRIGHT_Y1 + SHELF["bracket_len"]) - SCREW_Y
+SCREW_TO_BOARD_FRONT = BOARD_Y1 - SCREW_Y
+SCREW_TO_BOARD_REAR = SCREW_Y - BOARD_Y0
+BRACKET_ARM_WIDTH = SHELF["upright_w"] - 0.008
+SCREW_EDGE_MARGIN_X = (BRACKET_ARM_WIDTH - FIXING["screw_diameter"]) / 2
 
 
 def shelf_load_estimate(payload_per_board_kg=20.0, wood_density=500.0):

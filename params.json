@@ -1,6 +1,6 @@
 {
   "_units": "meters",
-  "_note": "所有尺寸单位=米。sofa 数值来自用户提供/实测；shelf 按 2.1m 等宽、1.3m AA立柱、3块25mm实木板优化方案：立柱截面30×50mm（宽×深），3柱x=-850/0/+850以避开沙发腿，板深220mm，板顶220/1130/1300mm；底脚按商品图350×70×50mm。leg_h=0.13、total_h=0.85 已实测；leg_size=0.05 为照片估算，leg_inset / cushion_t / base_h 仍为假设。踢脚线厚15mm、插座位置为照片估算，待实测复核。电视箱已另寻位置，不再建模。",
+  "_note": "所有尺寸单位=米。sofa 数值来自用户提供/实测；shelf 按 2.1m 等宽、1.6m AA立柱、3块25mm实木板方案：30×50mm立柱，3柱x=-850/0/+850，U型缺口朝后，板-托-柱用M4木螺钉固定。leg_h=0.13、total_h=0.85 已实测；leg_size=0.05、后腿x、踢脚线、插座位置为估算/假设，待实测复核。电视箱已另寻位置，不再建模。",
   "wall": {
     "gap": 0.015,
     "skirting_thickness": 0.015,
@@ -10,7 +10,7 @@
       "z": 1.03,
       "w": 0.086,
       "h": 0.086,
-      "plug_clearance": 0.03
+      "plug_vertical_clearance": 0.03
     }
   },
   "sofa": {
@@ -41,7 +41,7 @@
     "upright_w": 0.03,
     "upright_t": 0.05,
     "upright_back_offset": 0.015,
-    "upright_top_z": 1.3,
+    "upright_top_z": 1.6,
     "upright_centers_x": [
       -0.85,
       0.0,
@@ -49,16 +49,30 @@
     ],
     "board_top_z": [
       0.22,
-      1.13,
-      1.3
+      1.18,
+      1.6
     ],
     "bracket_len": 0.15,
-    "slot_clearance": 0.002,
-    "slot_corner_r": 0.003,
     "bracket_th": 0.015,
     "bracket_plate_h": 0.14,
+    "notch_clearance": 0.002,
+    "notch_depth_clearance": 0.001,
+    "notch_corner_r": 0.003,
     "foot_len": 0.35,
     "foot_w": 0.07,
     "foot_h": 0.05
+  },
+  "fixing": {
+    "screw": "M4 木螺钉",
+    "per_bracket": 1,
+    "bracket_gauge": 0.003,
+    "penetration": 0.015,
+    "pilot_diameter": 0.003,
+    "pilot_depth": 0.015,
+    "screw_diameter": 0.004,
+    "head_diameter": 0.007,
+    "head_height": 0.002,
+    "edge_margin": 0.01,
+    "y_from_rear": 0.12
   }
 }
