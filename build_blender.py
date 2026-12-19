@@ -152,16 +152,33 @@ def build_sofa(slice_x=None):
     inner_x = (xa, xb) if slice_x is not None else (-x_in, x_in)
     poly_prism("sofa_base", base_pts, 'x', inner_x[0], inner_x[1], M["fabric_frame"])
 
-    # four support legs (assumption: leg_h / leg_size / leg_inset in params.json)
-    ls, li = S["leg_size"], S["leg_inset"]
+    # Three front-leg columns measured from the 2026-12-19 front photo.
+    # Rear legs are not visible; mirror the same x columns conservatively.
+    li = S["leg_inset"]
+    top_w, bottom_w = SP.LEG_TOP_W, SP.LEG_BOTTOM_W
     if slice_x is None:
-        leg_xs = [-(x_out - li - ls / 2), (x_out - li - ls / 2)]
+        leg_xs = SP.LEG_POSITIONS_X
     else:
-        leg_xs = [slice_x[0], slice_x[1]]        # projected leg in the section slice
+        leg_xs = [x for x in SP.LEG_POSITIONS_X if slice_x[0] <= x <= slice_x[1]]
+        if not leg_xs:
+            leg_xs = [sum(slice_x) / 2]
     for lx in leg_xs:
-        for ly in (y_rear + li + ls / 2, y_front - li - ls / 2):
-            box(f"leg_{lx:.3f}_{ly:.3f}", lx - ls / 2, lx + ls / 2,
-                ly - ls / 2, ly + ls / 2, 0.0, lh, M["fabric_frame"], bevel=0.008)
+        for side, ly in (("rear_assumed", y_rear + li + top_w / 2),
+                         ("front", y_front - li - top_w / 2)):
+            bpy.ops.mesh.primitive_cone_add(
+                vertices=4, radius1=bottom_w / math.sqrt(2), radius2=top_w / math.sqrt(2),
+                depth=lh, end_fill_type='NGON', location=(lx, ly, lh / 2),
+                rotation=(0, 0, math.pi / 4))
+            leg = bpy.context.object
+            leg.name = f"leg_{side}_{lx:.3f}"
+            leg.data.materials.append(M["fabric_frame"])
+
+    # Fabric skirt hanging below the frame; bottom is ~75mm above the floor.
+    skirt_z = SP.BASE_SKIRT_Z
+    box("skirt_front", inner_x[0], inner_x[1], y_front - 0.012, y_front,
+        skirt_z, lh, M["fabric_frame"])
+    box("skirt_rear", inner_x[0], inner_x[1], y_rear, y_rear + 0.012,
+        skirt_z, lh, M["fabric_frame"])
 
     # seat cushion
     rounded("seat_cushion", inner_x[0], inner_x[1], seat_rear_y, y_front, S["base_h"], z_seat,
@@ -205,7 +222,7 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
         # upright
         box(f"upright_{c:.3f}", ux0, ux1, y_up0, y_up1, SH["foot_h"], SP.UPRIGHT_TOP_Z,
             M["steel"])
-        # base foot: 350mm long x 70mm wide x 50mm high (product drawing)
+        # base foot: 200mm long x 70mm wide x 50mm high (short-foot option)
         fy0, fy1 = (SP.FOOT_Y0, SP.FOOT_Y0 + fl) if foot_len is not None else (SP.FOOT_Y0, SP.FOOT_Y1)
         fx0, fx1 = c - SH["foot_w"] / 2, c + SH["foot_w"] / 2
         box(f"foot_ok_{c:.3f}", fx0, fx1, fy0, fy1, 0.0, SH["foot_h"], M["steel"])

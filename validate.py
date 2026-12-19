@@ -22,6 +22,8 @@ def warn(cond, msg):
 
 # Schema / units
 check(SP.P.get("_units") == "meters", "params.json _units must be meters")
+for key in ("leg_positions_x", "leg_top_w", "leg_bottom_w", "base_skirt_z"):
+    check(key in SP.SOFA, f"missing sofa.{key}")
 for key in ("depth", "board_len", "board_t", "upright_w", "upright_t",
             "upright_back_offset", "upright_top_z", "bracket_len",
             "notch_clearance", "notch_depth_clearance", "notch_corner_r", "edge_radius", "foot_len", "foot_w", "foot_h"):
@@ -75,14 +77,22 @@ for i in range(len(SP.SHELF["board_top_z"])):
     overlaps_z = not (b1 < o0 or b0 > o1)
     check(not (overlaps_x and overlaps_z),
           f"board {i} vertical range conflicts with estimated outlet/plug zone")
+warn(SP.WALL["outlet"].get("confirmed", False),
+     "wall outlet position is not confirmed; current value is a photo estimate")
 
-# Sofa leg / foot plan clearance
-for c in SP.CENTERS:
-    for lx in SP.REAR_LEG_X:
-        dx = abs(c - lx) - SP.FOOT_HALF_W - SP.REAR_LEG_HALF
-        check(dx >= 0, f"foot at x={c*1000:.0f} overlaps estimated rear leg x={lx*1000:.0f}")
-check(SP.SOFA["leg_h"] >= SP.SHELF["foot_h"] + 0.01,
-      "sofa leg vertical clearance below 10mm")
+# Foot / sofa interference: short foot must stop before the sofa rear plane.
+check(SP.SHELF["foot_len"] >= 0.15, "foot shorter than 150mm stability minimum")
+if SP.FOOT_Y1 <= SP.Y_REAR - 0.010:
+    pass
+else:
+    # Long-foot fallback: use the narrow floor contact width of each measured leg column.
+    for c in SP.CENTERS:
+        for lx in SP.LEG_POSITIONS_X:
+            dx = abs(c - lx) - SP.FOOT_HALF_W - SP.LEG_BOTTOM_W / 2
+            check(dx >= 0.010,
+                  f"long foot at x={c*1000:.0f} overlaps leg column x={lx*1000:.0f}")
+check(SP.BASE_SKIRT_Z - SP.SHELF["foot_h"] >= 0.015,
+      f"skirt/foot vertical clearance {(SP.BASE_SKIRT_Z-SP.SHELF['foot_h'])*1000:.1f}mm < 15mm")
 
 # Structural checks
 d20, s20 = SP.board_deflection(20.0)
@@ -147,6 +157,7 @@ print(f"wall gap effective: {SP.WALL_GAP*1000:.1f}mm")
 print(f"U notch: {SP.NOTCH_W*1000:.1f} x {SP.NOTCH_DEPTH*1000:.1f}mm, rear-open, front margin {SP.NOTCH_FRONT_MARGIN*1000:.1f}mm")
 print(f"screw: x margin {SP.SCREW_EDGE_MARGIN_X*1000:.1f}mm, notch-front {SP.SCREW_TO_NOTCH_FRONT*1000:.1f}mm, bracket-front {SP.SCREW_TO_BRACKET_FRONT*1000:.1f}mm")
 print(f"support centre span: {SP.SUPPORT_CENTER_SPAN*1000:.1f}mm; clear span: {SP.CLEAR_SPAN*1000:.1f}mm")
+print(f"foot end: {SP.FOOT_Y1*1000:.1f}mm; sofa rear: {SP.Y_REAR*1000:.1f}mm; skirt/foot gap: {(SP.BASE_SKIRT_Z-SP.SHELF['foot_h'])*1000:.1f}mm")
 print(f"deflection @20kg: {d20*1000:.3f}mm; @30kg: {d30*1000:.3f}mm")
 for w in warnings:
     print("WARN:", w)

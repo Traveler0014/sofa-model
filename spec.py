@@ -66,9 +66,11 @@ END_OVERHANG_BEYOND_FACE = END_OVERHANG_CENTER - SHELF["upright_w"] / 2
 FOOT_Y0 = UPRIGHT_Y0 - 0.01
 FOOT_Y1 = FOOT_Y0 + SHELF["foot_len"]
 FOOT_HALF_W = SHELF["foot_w"] / 2
-REAR_LEG_Y = Y_REAR + SOFA["leg_inset"] + SOFA["leg_size"] / 2
-REAR_LEG_X = list(SOFA.get("rear_leg_x", []))
-REAR_LEG_HALF = SOFA["leg_size"] / 2
+FOOT_TO_SOFA_REAR = Y_REAR - FOOT_Y1
+LEG_POSITIONS_X = list(SOFA["leg_positions_x"])
+LEG_TOP_W = SOFA["leg_top_w"]
+LEG_BOTTOM_W = SOFA["leg_bottom_w"]
+BASE_SKIRT_Z = SOFA["base_skirt_z"]
 
 
 def board_interval(i):
@@ -88,11 +90,11 @@ def outlet_interval():
 
 
 def foot_leg_clearances():
-    """Return minimum x clearance between each foot and estimated rear legs."""
+    """Optional long-foot check using the narrow floor contact width of each leg."""
     out = []
     for c in CENTERS:
-        for lx in REAR_LEG_X:
-            dx = abs(c - lx) - FOOT_HALF_W - REAR_LEG_HALF
+        for lx in LEG_POSITIONS_X:
+            dx = abs(c - lx) - FOOT_HALF_W - LEG_BOTTOM_W / 2
             out.append(dx)
     return out
 

@@ -1,6 +1,6 @@
 {
   "_units": "meters",
-  "_note": "所有尺寸单位=米。sofa 数值来自用户提供/实测；shelf 按 2.1m 等宽、1.6m AA立柱、3块25mm实木板方案：30×50mm立柱，3柱x=-850/0/+850，U型缺口朝后，板-托-柱用M4木螺钉固定。leg_h=0.13、total_h=0.85 已实测；leg_size=0.05、后腿x、踢脚线、插座位置为估算/假设，待实测复核。电视箱已另寻位置，不再建模。",
+  "_note": "所有尺寸单位=米。sofa 数值来自用户提供/实测；shelf 按 2.1m 等宽、1.6m AA立柱、3块25mm实木板方案：30×50mm立柱，3柱x=-850/0/+850，U型缺口朝后，板-托-柱用M4木螺钉固定；原厂350mm底脚不可用，需另配或由商家改短为200mm。沙发为3列前腿（含中腿，照片标定±40mm），后腿未测；leg_h=0.13、total_h=0.85 已实测，裙边离地约75mm为照片估算。踢脚线、墙面插座位置仍待实测。电视箱已另寻位置，不再建模。",
   "wall": {
     "gap": 0.015,
     "skirting_thickness": 0.015,
@@ -10,7 +10,8 @@
       "z": 1.03,
       "w": 0.086,
       "h": 0.086,
-      "plug_vertical_clearance": 0.03
+      "plug_vertical_clearance": 0.03,
+      "confirmed": false
     }
   },
   "sofa": {
@@ -26,12 +27,16 @@
     "base_h": 0.22,
     "cushion_t": 0.17,
     "leg_h": 0.13,
-    "leg_size": 0.05,
+    "leg_top_w": 0.075,
+    "leg_bottom_w": 0.025,
     "leg_inset": 0.09,
-    "rear_leg_x": [
-      -0.962,
-      0.962
-    ]
+    "base_skirt_z": 0.075,
+    "leg_positions_x": [
+      -0.851,
+      -0.035,
+      0.825
+    ],
+    "rear_leg_x": null
   },
   "shelf": {
     "depth": 0.22,
@@ -58,7 +63,7 @@
     "notch_clearance": 0.002,
     "notch_depth_clearance": 0.001,
     "notch_corner_r": 0.003,
-    "foot_len": 0.35,
+    "foot_len": 0.2,
     "foot_w": 0.07,
     "foot_h": 0.05
   },

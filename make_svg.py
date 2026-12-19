@@ -18,7 +18,8 @@ cush_t = SP.CUSHION_T
 lean = SP.LEAN
 top_front_y = SP.TOP_FRONT_Y
 x_out, x_in = SP.X_OUT, SP.X_IN
-LH, LS, LI = S["leg_h"], S["leg_size"], S["leg_inset"]
+LH, LI = S["leg_h"], S["leg_inset"]
+LEG_TOP_W, LEG_BOTTOM_W = SP.LEG_TOP_W, SP.LEG_BOTTOM_W
 FOOT_Y0, FOOT_END = SP.FOOT_Y0, SP.FOOT_Y1
 
 FONT = "'Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei',sans-serif"
@@ -93,9 +94,12 @@ def panel_A(ox, oy, s):
     base_pts = [(X(y_rear), Y(LH)), (X(y_front), Y(LH)), (X(y_front), Y(S["base_h"])),
                 (X(seat_rear_y), Y(S["base_h"])), (X(seat_rear_y), Y(z_seat)), (X(y_rear), Y(z_seat))]
     poly(base_pts, fill=fab, stroke=fabe, sw=1.2)
-    for ly in (y_rear + LI, y_front - LI - LS):
-        rect(X(ly), Y(LH), LS * s, LH * s, fill=fab, stroke=fabe, sw=1.2, rx=3)
-    text(X(y_rear + LI + LS + 0.02), Y(LH / 2) + 4, f"腿高 {mm(LH)}（实测）", 11, anchor="start", color="#7a7266")
+    for ly in (y_rear + LI + LEG_TOP_W / 2, y_front - LI - LEG_TOP_W / 2):
+        poly([(X(ly - LEG_BOTTOM_W / 2), Y(0)), (X(ly + LEG_BOTTOM_W / 2), Y(0)),
+              (X(ly + LEG_TOP_W / 2), Y(LH)), (X(ly - LEG_TOP_W / 2), Y(LH))],
+             fill=fab, stroke=fabe, sw=1.2)
+    line(X(y_rear), Y(SP.BASE_SKIRT_Z), X(y_front), Y(SP.BASE_SKIRT_Z), "#7a7266", 1.0, dash="4 3")
+    text(X(y_rear + LI + LEG_TOP_W + 0.02), Y(LH / 2) + 4, f"腿高 {mm(LH)}（实测）", 11, anchor="start", color="#7a7266")
     # seat cushion
     rect(X(seat_rear_y) + 1, Y(z_seat), (y_front - seat_rear_y) * s - 2, (z_seat - S["base_h"]) * s - 1,
          fill="#dbd4c7", stroke=fabe, sw=1.2, rx=0.04 * s)
@@ -112,7 +116,7 @@ def panel_A(ox, oy, s):
 
     # ---- shelf (metal + boards)
     wood, steel = "#3d2a19", "#1c1c1f"
-    # foot: 350mm forward, passes UNDER the sofa base (sofa stands on legs)
+    # foot: 200mm long, stops before the sofa rear plane
     foot_x0 = FOOT_Y0
     fl_y = FOOT_END
     rect(X(foot_x0), Y(SH["foot_h"]), (fl_y - foot_x0) * s, SH["foot_h"] * s, fill=steel, stroke=steel, sw=1)
@@ -150,10 +154,9 @@ def panel_A(ox, oy, s):
     # foot callout
     ax, ay = X((y_rear + fl_y) / 2), Y(SH["foot_h"] / 2)
     line(ax, ay, X(0.58), Y(0.33), "#1b6b3a", 1.1)
-    text(X(0.60), Y(0.35), f"底脚伸到 {mm(fl_y)} → 从沙发底下穿过（腿高 {mm(LH)} 够）", 12,
+    text(X(0.60), Y(0.35), f"底脚伸到 {mm(fl_y)} < 沙发后平面 {mm(y_rear)} → 不进入沙发底", 12,
          anchor="start", color="#1b6b3a", weight="600")
-    clearance = min(SP.foot_leg_clearances()) * 1000
-    text(X(0.60), Y(0.28), f"估算后腿 x 余量 {clearance:.0f}mm；需实测复核", 11,
+    text(X(0.60), Y(0.28), f"裙边离地 {mm(SP.BASE_SKIRT_Z)} − 底脚高 {mm(SH['foot_h'])} = 垂直净空 {mm(SP.BASE_SKIRT_Z-SH['foot_h'])}", 11,
          anchor="start", color="#1b6b3a")
     # usable depth in front of the uprights
     yy = Y(0.97)
@@ -193,9 +196,13 @@ def panel_B(ox, oy, s):
     # seat
     rect(X(-x_in), Y(z_seat), S["inner_len"] * s, (z_seat - S["base_h"]) * s, fill="#dbd4c7", stroke="#8a8172", sw=1.1, op=0.55, rx=8)
     rect(X(-x_in), Y(S["base_h"]), S["inner_len"] * s, S["base_h"] * s, fill="#cfc8bb", stroke="#8a8172", sw=1.1, op=0.55)
-    # legs (front pair)
-    for lx in (-(x_out - LI - LS), x_out - LI - LS):
-        rect(X(lx), Y(LH), LS * s, LH * s, fill="#cfc8bb", stroke="#8a8172", sw=1.1, op=0.8, rx=2)
+    # three measured front-leg columns, tapered
+    for lx in SP.LEG_POSITIONS_X:
+        poly([(X(lx - LEG_BOTTOM_W / 2), Y(0)), (X(lx + LEG_BOTTOM_W / 2), Y(0)),
+              (X(lx + LEG_TOP_W / 2), Y(LH)), (X(lx - LEG_TOP_W / 2), Y(LH))],
+             fill="#cfc8bb", stroke="#8a8172", sw=1.1, op=0.8)
+    line(X(-x_in), Y(SP.BASE_SKIRT_Z), X(x_in), Y(SP.BASE_SKIRT_Z), "#7a7266", 1.0, dash="4 3")
+    text(X(0), Y(SP.BASE_SKIRT_Z) + 14, f"裙边离地约 {mm(SP.BASE_SKIRT_Z)}（照片估算）", 11, color="#7a7266")
 
     # visible zone marker band
     rect(X(-SH["board_len"] / 2), Y(SH["board_top_z"][-1]), SH["board_len"] * s,
@@ -238,7 +245,7 @@ def panel_C(ox, oy, s):
     line(X(x_out - 0.10), Y(S["D"]), X(x_out + 0.10), Y(S["D"] + 0.06), "#c0504d", 1.0)
     text(X(x_out + 0.12), Y(S["D"] + 0.045), f"原位置：贴墙（前移 {mm(y_rear)}）", 12, anchor="start", color="#c0504d")
 
-    # base feet bars (350mm long x 70mm wide, pass under the sofa)
+    # base feet bars (200mm long x 70mm wide, stop before the sofa)
     for c in SH["upright_centers_x"]:
         rect(X(c - SH["foot_w"] / 2), Y(FOOT_Y0), SH["foot_w"] * s,
              (FOOT_END - FOOT_Y0) * s, fill="#1c1c1f", stroke="none", sw=0, op=0.75)
@@ -257,10 +264,11 @@ def panel_C(ox, oy, s):
     for sx in (-1, 1):
         ax0 = -x_out if sx < 0 else x_in
         rect(X(ax0), Y(y_rear), S["arm_w"] * s, S["D"] * s, fill="#b9b2a4", stroke="#8a8172", sw=1.0, op=0.8)
-    # sofa legs
-    for lx in (-(x_out - LI - LS), x_out - LI - LS):
-        for ly in (y_rear + LI, y_front - LI - LS):
-            rect(X(lx), Y(ly), LS * s, LS * s, fill="#6f6759", stroke="none", sw=0)
+    # three front-leg columns; rear columns assumed pending measurement
+    for lx in SP.LEG_POSITIONS_X:
+        for ly in (y_rear + LI + LEG_TOP_W / 2, y_front - LI - LEG_TOP_W / 2):
+            rect(X(lx - LEG_TOP_W / 2), Y(ly - LEG_TOP_W / 2),
+                 LEG_TOP_W * s, LEG_TOP_W * s, fill="#6f6759", stroke="none", sw=0)
     # forward shift arrow
     line(X(x_out + 0.06), Y(0), X(x_out + 0.06), Y(y_rear), "#1b4f8a", 1.6)
     line(X(x_out + 0.06), Y(y_rear), X(x_out + 0.03), Y(y_rear) - 8, "#1b4f8a", 1.6)
@@ -273,7 +281,7 @@ def panel_C(ox, oy, s):
     hdim(X(-x_out), X(x_out), Y(0) - 30, f"沙发长 {mm(S['W'])}")
     hdim(X(-SH["board_len"] / 2), X(SH["board_len"] / 2), Y(0) - 62, f"架宽 {mm(SH['board_len'])}")
     text(X(0), Y(y_front) + 150,
-         f"注：底脚伸到 {mm(FOOT_END)}（虚线/黑条），沙发底座离地 {mm(LH)} → 从沙发底下穿过；需避开沙发后腿（腿位 {mm(y_rear+LI)}~）",
+         f"注：底脚伸到 {mm(FOOT_END)}（虚线/黑条），停在沙发后平面 {mm(y_rear)} 之前；裙边离地 {mm(SP.BASE_SKIRT_Z)}，与底脚顶净空 {mm(SP.BASE_SKIRT_Z-SH['foot_h'])}",
          12, color="#1b6b3a")
 
 # ======================================================================= assemble
