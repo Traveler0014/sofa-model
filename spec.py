@@ -13,6 +13,7 @@ WALL = P["wall"]
 SOFA = P["sofa"]
 SHELF = P["shelf"]
 FIXING = P["fixing"]
+PRODUCT = P["product"]
 
 
 def mm(v):
@@ -57,7 +58,7 @@ FRONT_CLEAR_DEPTH = Y_REAR - UPRIGHT_Y1
 
 # Support geometry
 CENTERS = list(SHELF["upright_centers_x"])
-SUPPORT_CENTER_SPAN = CENTERS[1] - CENTERS[0]
+SUPPORT_CENTER_SPAN = max(CENTERS[i + 1] - CENTERS[i] for i in range(len(CENTERS) - 1))
 CLEAR_SPAN = SUPPORT_CENTER_SPAN - SHELF["upright_w"]
 END_OVERHANG_CENTER = BOARD_LEN / 2 - abs(CENTERS[-1])
 END_OVERHANG_BEYOND_FACE = END_OVERHANG_CENTER - SHELF["upright_w"] / 2
@@ -71,6 +72,7 @@ LEG_POSITIONS_X = list(SOFA["leg_positions_x"])
 LEG_TOP_W = SOFA["leg_top_w"]
 LEG_BOTTOM_W = SOFA["leg_bottom_w"]
 BASE_SKIRT_Z = SOFA["base_skirt_z"]
+HOLE_PITCH = SHELF["hole_pitch"]
 
 
 def board_interval(i):
@@ -89,13 +91,19 @@ def outlet_interval():
     return o["z"] - o["h"] / 2 - o["plug_vertical_clearance"], o["z"] + o["h"] / 2 + o["plug_vertical_clearance"]
 
 
+def leg_width_at_z(z):
+    """Linear taper width at height z (metres)."""
+    f = max(0.0, min(1.0, z / SOFA["leg_h"]))
+    return LEG_BOTTOM_W + (LEG_TOP_W - LEG_BOTTOM_W) * f
+
+
 def foot_leg_clearances():
-    """Optional long-foot check using the narrow floor contact width of each leg."""
+    """Long-foot clearance using leg width at the top of the foot."""
+    half_leg = leg_width_at_z(SHELF["foot_h"]) / 2
     out = []
     for c in CENTERS:
         for lx in LEG_POSITIONS_X:
-            dx = abs(c - lx) - FOOT_HALF_W - LEG_BOTTOM_W / 2
-            out.append(dx)
+            out.append(abs(c - lx) - FOOT_HALF_W - half_leg)
     return out
 
 

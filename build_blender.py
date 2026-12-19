@@ -11,6 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import spec as SP
+import views as VW
 
 OUT = os.path.join(HERE, "out")
 os.makedirs(OUT, exist_ok=True)
@@ -222,7 +223,7 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
         # upright
         box(f"upright_{c:.3f}", ux0, ux1, y_up0, y_up1, SH["foot_h"], SP.UPRIGHT_TOP_Z,
             M["steel"])
-        # base foot: 200mm long x 70mm wide x 50mm high (short-foot option)
+        # fixed product foot: 350mm long x 70mm wide x 50mm high
         fy0, fy1 = (SP.FOOT_Y0, SP.FOOT_Y0 + fl) if foot_len is not None else (SP.FOOT_Y0, SP.FOOT_Y1)
         fx0, fx1 = c - SH["foot_w"] / 2, c + SH["foot_w"] / 2
         box(f"foot_ok_{c:.3f}", fx0, fx1, fy0, fy1, 0.0, SH["foot_h"], M["steel"])
@@ -379,6 +380,27 @@ def render(name, cam_loc, target, ortho=None, lens=50, res=(1600, 1000), samples
     print("rendered", name)
 
 
+def render_view(name, view_name, samples=16):
+    """Render an orthographic view using the shared VIEWS definition."""
+    v = VW.VIEWS[view_name]
+    sc = setup_render(samples=samples, res=tuple(v["res"]))
+    sc.render.film_transparent = True
+    cam = bpy.data.objects.get("cam") or bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    if cam.name not in bpy.context.collection.objects:
+        bpy.context.collection.objects.link(cam)
+    cam.location = v["camera"]
+    right = Vector(v["right"])
+    up = Vector(v["up"])
+    back = -Vector(v["forward"])
+    cam.rotation_euler = Matrix((right, up, back)).transposed().to_euler()
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = v["ortho_scale"]
+    sc.camera = cam
+    sc.render.filepath = os.path.join(OUT, name)
+    bpy.ops.render.render(write_still=True)
+    print("rendered view", name, view_name)
+
+
 def ghost(on=True, alphas=None):
     alphas = alphas or {"fabric": 0.12, "fabric_frame": 0.10, "cushion": 0.22}
     for key in ("fabric", "fabric_frame", "cushion"):
@@ -474,16 +496,22 @@ def main():
     export_board_stls()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "model.blend"))
 
+    # ---------- model-rendered drawing views
     scene(xray=True)
-    render("front_ghost.png", (0.0, 6.0, 0.70), (0.0, 0.60, 0.70), ortho=2.60,
-           res=(1800, 1150), samples=24)
-    render("top_ghost.png", (0.0, 0.62, 6.0), (0.0, 0.62, 0.0), ortho=2.60,
-           res=(1800, 1000), samples=24, roll=math.pi)
+    render_view("front_ghost.png", "front", samples=16)
+    render_view("top_ghost.png", "top", samples=16)
 
-    # ---------- section
     scene(slice_x=(-0.60, 0.60))
-    render("section.png", (5.0, 0.62, 0.74), (0.0, 0.62, 0.74), ortho=1.66,
-           res=(1500, 1500), samples=24)
+    render_view("section.png", "side", samples=16)
+
+    # Single board and notch detail, rendered from the same Boolean mesh.
+    clear_scene()
+    build_shelf(levels=[0])
+    for ob in list(bpy.data.objects):
+        if not ob.name.startswith("board_"):
+            bpy.data.objects.remove(ob, do_unlink=True)
+    render_view("board_plan.png", "board", samples=16)
+    render_view("notch_detail.png", "notch", samples=20)
 
     # ---------- numbers
     print("=== derived ===")

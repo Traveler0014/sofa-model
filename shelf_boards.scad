@@ -12,7 +12,7 @@ edge_radius     = 3;
 notch_width     = 32;
 notch_depth     = 66;
 notch_corner_r  = 3;
-notch_centers_x = [200, 1050, 1900];
+notch_centers_x = [100, 750, 1350, 2000];
 
 pilot_diameter  = 3;
 pilot_depth     = 15;

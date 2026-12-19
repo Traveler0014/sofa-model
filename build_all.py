@@ -32,12 +32,11 @@ for name in (
         p.unlink()
 
 run([PY, HERE / "make_scad.py"])
-run([PY, HERE / "make_svg.py"])
-run([PY, HERE / "make_boards.py"])
 blender = shutil.which("blender")
 if not blender:
     raise SystemExit("blender not found in PATH")
 run([blender, "-b", "--python", HERE / "build_blender.py"])
+run([PY, HERE / "make_drawings.py"])
 
 chromium = shutil.which("chromium")
 if not chromium:
