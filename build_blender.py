@@ -4,32 +4,30 @@ Run: blender -b --python build_blender.py
 Outputs (in ./out): iso_front.png, iso_side.png, section.png,
                     front_ghost.png, top_ghost.png, model.glb, model.blend
 """
-import bpy, bmesh, json, math, os
+import bpy, bmesh, math, os, struct, sys
 from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-P = json.load(open(os.path.join(HERE, "params.json")))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import spec as SP
+
 OUT = os.path.join(HERE, "out")
 os.makedirs(OUT, exist_ok=True)
 
-WALL_GAP = P["wall"]["gap"]
-S = P["sofa"]
-SH = P["shelf"]
-TV = P["tv_box"]
-
-# ---------- derived ----------
-y_rear = WALL_GAP + SH["depth"]          # sofa rear plane (also shelf front face)
-y_front = y_rear + S["D"]                # sofa front
-seat_rear_y = y_front - S["seat_depth"]  # where the seat cushion ends
-z_seat = S["seat_h"]
-z_total = S["total_h"]
-cush_t = S["cushion_t"]
-x_out = S["W"] / 2.0
-x_in = S["inner_len"] / 2.0
-
-# back cushion leans back so that its top-rear edge meets the rear plane
-lean = math.atan((seat_rear_y - cush_t - y_rear) / S["back_h"])
-top_front_y = seat_rear_y - S["back_h"] * math.tan(lean)
+S = SP.SOFA
+SH = SP.SHELF
+WALL_GAP = SP.WALL_GAP
+y_rear = SP.Y_REAR
+y_front = SP.Y_FRONT
+seat_rear_y = SP.SEAT_REAR_Y
+z_seat = SP.Z_SEAT
+z_total = SP.Z_TOTAL
+cush_t = SP.CUSHION_T
+x_out = SP.X_OUT
+x_in = SP.X_IN
+lean = SP.LEAN
+top_front_y = SP.TOP_FRONT_Y
 
 # ============================================================ helpers
 def new_material(name, rgb, metallic=0.0, rough=0.6, alpha=1.0, emission=0.0):
@@ -126,7 +124,6 @@ def build_materials():
     M["board"] = new_material("board", (0.15, 0.065, 0.028), rough=0.42)
     M["steel"] = new_material("steel", (0.025, 0.025, 0.03), metallic=0.8, rough=0.38)
     M["red"] = new_material("red", (0.85, 0.10, 0.08), rough=0.5, emission=0.5)
-    M["carton"] = new_material("carton", (0.52, 0.40, 0.26), rough=0.85)
 
 
 # ============================================================ geometry
@@ -194,9 +191,8 @@ def build_sofa(slice_x=None):
 def build_shelf(slice_x=None, foot_len=None, levels=None):
     """Metal frame: uprights, base feet, brackets, wood boards."""
     fl = SH["foot_len"] if foot_len is None else foot_len
-    yb0 = WALL_GAP                      # board back edge
-    yb1 = WALL_GAP + SH["depth"]        # board front edge (= sofa rear plane)
-    y_up0, y_up1 = yb0 + 0.005, yb0 + 0.005 + SH["upright_t"]
+    yb0, yb1 = SP.BOARD_Y0, SP.BOARD_Y1
+    y_up0, y_up1 = SP.UPRIGHT_Y0, SP.UPRIGHT_Y1
 
     centers = SH["upright_centers_x"]
     if slice_x is not None:
@@ -207,17 +203,12 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
     for c in centers:
         ux0, ux1 = c - SH["upright_w"] / 2, c + SH["upright_w"] / 2
         # upright
-        box(f"upright_{c:.3f}", ux0, ux1, y_up0, y_up1, SH["foot_h"], SH["upright_h"] - 0.0,
+        box(f"upright_{c:.3f}", ux0, ux1, y_up0, y_up1, SH["foot_h"], SP.UPRIGHT_TOP_Z,
             M["steel"])
-        # base foot: back part + forward part (red if it invades the sofa plane)
-        fy0, fy1 = y_up0 - 0.01, y_up0 - 0.01 + fl + 0.01
-        collide = S["leg_h"] < SH["foot_h"] + 0.004     # sofa standing on legs -> foot passes under
-        back_end = min(fy1, y_rear) if collide else fy1
-        box(f"foot_ok_{c:.3f}", ux0 - 0.005, ux1 + 0.005, fy0, back_end, 0.0, SH["foot_h"],
-            M["steel"])
-        if collide and fy1 > y_rear + 1e-4:
-            box(f"foot_HIT_{c:.3f}", ux0 - 0.005, ux1 + 0.005, y_rear, fy1, 0.0, SH["foot_h"],
-                M["red"])
+        # base foot: 350mm long x 70mm wide x 50mm high (product drawing)
+        fy0, fy1 = (SP.FOOT_Y0, SP.FOOT_Y0 + fl) if foot_len is not None else (SP.FOOT_Y0, SP.FOOT_Y1)
+        fx0, fx1 = c - SH["foot_w"] / 2, c + SH["foot_w"] / 2
+        box(f"foot_ok_{c:.3f}", fx0, fx1, fy0, fy1, 0.0, SH["foot_h"], M["steel"])
         # brackets + board for each level (board is a shared long slab)
     # boards
     for zi, zt in enumerate(SH["board_top_z"]):
@@ -226,7 +217,38 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
         bx0, bx1 = (-SH["board_len"] / 2, SH["board_len"] / 2)
         if slice_x is not None:
             bx0, bx1 = slice_x
-        box(f"board_{zi}", bx0, bx1, yb0, yb1, zt - SH["board_t"], zt, M["board"])
+        board = box(f"board_{zi}", bx0, bx1, yb0, yb1, zt - SH["board_t"], zt, M["board"])
+        # Round the outer board edges before cutting slots; beveling after booleans
+        # can create non-manifold edges at slot corners.
+        bevel = board.modifiers.new("edge_radius", 'BEVEL')
+        bevel.width = SH["edge_radius"]
+        bevel.segments = 3
+        bevel.limit_method = 'ANGLE'
+        bevel.angle_limit = math.radians(30)
+        bpy.context.view_layer.objects.active = board
+        bpy.ops.object.modifier_apply(modifier=bevel.name)
+        # Every board is slotted; the top board engages the uprights by 25mm.
+        if slice_x is None:
+            slot_w, slot_d, slot_cy = SP.SLOT_W, SP.SLOT_D, SP.SLOT_CENTER_Y
+            for c in centers:
+                cutter = box(f"slot_cutter_{zi}_{c:.3f}",
+                             c - slot_w / 2, c + slot_w / 2,
+                             yb0 + slot_cy - slot_d / 2, yb0 + slot_cy + slot_d / 2,
+                             zt - SH["board_t"] - 0.01, zt + 0.01, M["steel"])
+                cut_bevel = cutter.modifiers.new("slot_corner_r", 'BEVEL')
+                cut_bevel.width = SH["slot_corner_r"]
+                cut_bevel.segments = 4
+                cut_bevel.limit_method = 'ANGLE'
+                cut_bevel.angle_limit = math.radians(30)
+                bpy.context.view_layer.objects.active = cutter
+                bpy.ops.object.modifier_apply(modifier=cut_bevel.name)
+                bpy.context.view_layer.objects.active = board
+                mod = board.modifiers.new(f"slot_{c:.3f}", 'BOOLEAN')
+                mod.operation = 'DIFFERENCE'
+                mod.solver = 'EXACT'
+                mod.object = cutter
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+                bpy.data.objects.remove(cutter, do_unlink=True)
         # brackets under each board (skip the one sitting on the upright top only for looks)
         for c in centers:
             z_arm_top = zt - SH["board_t"]
@@ -235,21 +257,6 @@ def build_shelf(slice_x=None, foot_len=None, levels=None):
                 z_arm_top - SH["bracket_th"], z_arm_top, M["steel"])
             box(f"brk_plate_{zi}_{c:.3f}", arm_x0, arm_x1, y_up1, y_up1 + 0.004,
                 z_arm_top - SH["bracket_plate_h"], z_arm_top, M["steel"])
-
-
-def build_tvbox(visible=True):
-    """Xiaomi TV S Mini LED 55 2026 carton, standing on its long edge behind the sofa."""
-    if not visible:
-        return
-    x0, x1 = -TV["w"] / 2, TV["w"] / 2
-    y0 = TV["y_inset"]
-    y1 = y0 + TV["t"]
-    # stands on the base feet (foot_h) - add a 20mm levelling board under it
-    z0, z1 = SH["foot_h"] + 0.02, SH["foot_h"] + 0.02 + TV["h"]
-    box("tv_box", x0, x1, y0, y1, z0, z1, M["carton"])
-    box("tv_leveller", x0, x1, 0.03, y1, SH["foot_h"], z0, M["board"])
-    # handle hole hints
-    box("tv_handles", x0 + 0.02, x1 - 0.02, y0, y0 + 0.001, z1 - 0.05, z1 - 0.02, M["steel"])
 
 
 # ============================================================ scene / render
@@ -339,13 +346,11 @@ def main():
     build_materials()
     GHOST = {"fabric": 0.12, "fabric_frame": 0.10, "cushion": 0.22}
 
-    def scene(full_boards=True, box=False, slice_x=None, xray=False):
+    def scene(slice_x=None, xray=False):
         clear_scene()
         build_wall_floor(wide=slice_x is None)
         build_sofa(slice_x=slice_x)
-        build_shelf(slice_x=slice_x,
-                    levels=None if full_boards else SH["storage_levels"])
-        build_tvbox(box)
+        build_shelf(slice_x=slice_x)
         ghost(xray, GHOST)
 
     def export(name):
@@ -357,37 +362,80 @@ def main():
         except Exception as e:
             print("glb export failed:", e)
 
-    # ---------- mode 1: 4 boards (display mode)
-    scene(full_boards=True)
+    def export_boards():
+        bpy.ops.object.select_all(action='DESELECT')
+        for ob in bpy.data.objects:
+            if ob.name.startswith("board_"):
+                ob.select_set(True)
+        try:
+            bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "boards.glb"),
+                                      export_format='GLB', use_selection=True,
+                                      export_apply=True)
+        except Exception as e:
+            print("boards glb export failed:", e)
+
+    def write_stl(filepath, objects, translation=(0.0, 0.0, 0.0), scale=1000.0):
+        """Binary STL in millimetres, without relying on Blender's STL add-on."""
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        tris = []
+        for ob in objects:
+            ev = ob.evaluated_get(depsgraph)
+            mesh = ev.to_mesh()
+            mw = ob.matrix_world
+            verts = []
+            for v in mesh.vertices:
+                p = mw @ v.co
+                verts.append(((p.x + translation[0]) * scale,
+                              (p.y + translation[1]) * scale,
+                              (p.z + translation[2]) * scale))
+            mesh.calc_loop_triangles()
+            for tri in mesh.loop_triangles:
+                idx = list(tri.vertices)
+                tris.append((idx[0], idx[1], idx[2], verts))
+            ev.to_mesh_clear()
+        with open(filepath, "wb") as f:
+            header = b"sofa-model shelf boards - units: mm".ljust(80, b"\0")
+            f.write(header)
+            f.write(struct.pack("<I", len(tris)))
+            for ia, ib, ic, verts in tris:
+                a, b, c = verts[ia], verts[ib], verts[ic]
+                u = [b[i] - a[i] for i in range(3)]
+                v = [c[i] - a[i] for i in range(3)]
+                n = [u[1]*v[2] - u[2]*v[1],
+                     u[2]*v[0] - u[0]*v[2],
+                     u[0]*v[1] - u[1]*v[0]]
+                ln = math.sqrt(sum(x*x for x in n)) or 1.0
+                n = [x / ln for x in n]
+                f.write(struct.pack("<12fH", n[0], n[1], n[2],
+                                    a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 0))
+        print("wrote", filepath, len(tris), "triangles")
+
+    def export_board_stls():
+        boards = [bpy.data.objects[f"board_{i}"] for i in range(len(SH["board_top_z"]))]
+        write_stl(os.path.join(OUT, "shelf_boards_assembly.stl"), boards)
+        write_stl(os.path.join(OUT, "board_slotted.stl"), [boards[0]],
+                  translation=(0.0, -SP.BOARD_Y0, -(SH["board_top_z"][0] - SH["board_t"])))
+
+    # ---------- display scene: 3 boards
+    scene()
     render("iso_front.png", (2.75, 3.30, 2.10), (0.0, 0.50, 0.62), lens=45, samples=24)
     render("iso_side.png", (3.70, 1.65, 1.85), (0.0, 0.45, 0.60), lens=55, samples=24)
     render("side_ortho.png", (5.0, 0.62, 0.72), (0.0, 0.62, 0.72), ortho=1.60,
            res=(1500, 1500), samples=24)
     export("model.glb")
+    export_boards()
+    export_board_stls()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "model.blend"))
 
-    scene(full_boards=True, xray=True)
+    scene(xray=True)
     render("front_ghost.png", (0.0, 6.0, 0.70), (0.0, 0.60, 0.70), ortho=2.60,
            res=(1800, 1150), samples=24)
     render("top_ghost.png", (0.0, 0.62, 6.0), (0.0, 0.62, 0.0), ortho=2.60,
            res=(1800, 1000), samples=24, roll=math.pi)
 
-    # ---------- mode 2: TV carton stored, only upper boards installed
-    scene(full_boards=False, box=True)
-    render("iso_storage.png", (2.75, 3.30, 2.10), (0.0, 0.50, 0.62), lens=45, samples=24)
-    render("iso_storage_side.png", (3.60, 1.15, 1.75), (0.0, 0.45, 0.58), lens=55, samples=24)
-    export("model_storage.glb")
-
-    scene(full_boards=False, box=True, xray=True)
-    render("front_storage_ghost.png", (0.0, 6.0, 0.70), (0.0, 0.60, 0.70), ortho=2.60,
-           res=(1800, 1150), samples=24)
-
-    # ---------- sections
-    scene(full_boards=True, slice_x=(-0.60, 0.60))
+    # ---------- section
+    scene(slice_x=(-0.60, 0.60))
     render("section.png", (5.0, 0.62, 0.74), (0.0, 0.62, 0.74), ortho=1.66,
-           res=(1500, 1500), samples=24)
-    scene(full_boards=False, box=True, slice_x=(-0.60, 0.60))
-    render("section_storage.png", (5.0, 0.62, 0.74), (0.0, 0.62, 0.74), ortho=1.66,
            res=(1500, 1500), samples=24)
 
     # ---------- numbers
@@ -396,11 +444,9 @@ def main():
     print(f"footprint total depth     = {y_front*1000:.1f} mm")
     print(f"lean angle                = {math.degrees(lean):.2f} deg")
     print(f"visible zone above back   = {(SH['board_top_z'][-1]-z_total)*1000:.0f} mm")
-    print(f"tv box  y:{TV['y_inset']*1000:.0f}-{(TV['y_inset']+TV['t'])*1000:.0f} mm,"
-          f" z:{(SH['foot_h']+0.02)*1000:.0f}-{(SH['foot_h']+0.02+TV['h'])*1000:.0f} mm"
-          f"  top gap to 1.07 board underside = "
-          f"{(SH['board_top_z'][2]-SH['board_t']-(SH['foot_h']+0.02+TV['h']))*1000:.0f} mm")
-    print(f"depth in front of uprights = {(y_rear - (WALL_GAP+0.005+SH['upright_t']))*1000:.0f} mm"
-          f"  vs box thickness {TV['t']*1000:.0f} mm")
+    print(f"board tops                 = {[round(z*1000) for z in SH['board_top_z']]} mm")
+    print(f"depth in front of uprights = {SP.FRONT_CLEAR_DEPTH*1000:.0f} mm")
+    print(f"support centre span        = {SP.SUPPORT_CENTER_SPAN*1000:.0f} mm")
+    print(f"clear upright span         = {SP.CLEAR_SPAN*1000:.0f} mm")
 
 main()

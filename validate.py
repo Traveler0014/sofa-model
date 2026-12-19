@@ -1,0 +1,133 @@
+"""Engineering and manufacturing checks for the sofa-back shelf."""
+import math
+import os
+import struct
+import sys
+import zipfile
+import spec as SP
+
+errors = []
+warnings = []
+
+
+def check(cond, msg):
+    if not cond:
+        errors.append(msg)
+
+
+def warn(cond, msg):
+    if not cond:
+        warnings.append(msg)
+
+
+# Schema / units
+check(SP.P.get("_units") == "meters", "params.json _units must be meters")
+for key in ("depth", "board_len", "board_t", "upright_w", "upright_t",
+            "upright_back_offset", "upright_top_z", "bracket_len",
+            "slot_clearance", "edge_radius", "foot_len", "foot_w", "foot_h"):
+    check(key in SP.SHELF, f"missing shelf.{key}")
+
+# Datum and interfaces
+check(SP.SLOT_REAR_MARGIN >= 0.008,
+      f"slot rear margin {SP.SLOT_REAR_MARGIN*1000:.1f}mm < 8mm")
+check(SP.BOARD_FRONT_MARGIN >= 0,
+      f"bracket end exceeds board front by {-SP.BOARD_FRONT_MARGIN*1000:.1f}mm")
+check(SP.SLOT_W > SP.SHELF["upright_w"], "slot width must clear upright")
+check(SP.SLOT_D > SP.SHELF["upright_t"], "slot depth must clear upright")
+check(SP.EDGE_RADIUS * 2 < SP.SLOT_REAR_MARGIN,
+      "edge radius consumes slot rear margin")
+check(SP.UPRIGHT_LEN > 0, "upright_top_z must be above foot_h")
+
+# Bracket / foot interference
+for i, z in enumerate(SP.SHELF["board_top_z"]):
+    bottom = SP.bracket_plate_bottom(i)
+    check(bottom >= SP.SHELF["foot_h"] + 0.002,
+          f"board {i} bracket plate bottom {bottom*1000:.1f}mm interferes with foot")
+
+# Top board engagement
+bottom_top, top_top = SP.board_interval(len(SP.SHELF["board_top_z"]) - 1)
+engagement = SP.UPRIGHT_TOP_Z - bottom_top
+check(0.0 < engagement <= SP.BOARD_T + 1e-9,
+      f"top board engagement {engagement*1000:.1f}mm invalid")
+
+# Outlet / board conflict (estimated outlet position)
+o0, o1 = SP.outlet_interval()
+ox0 = SP.WALL["outlet"]["x"] - SP.WALL["outlet"]["w"] / 2
+ox1 = SP.WALL["outlet"]["x"] + SP.WALL["outlet"]["w"] / 2
+for i in range(len(SP.SHELF["board_top_z"])):
+    b0, b1 = SP.board_interval(i)
+    overlaps_x = ox1 >= -SP.BOARD_LEN / 2 and ox0 <= SP.BOARD_LEN / 2
+    overlaps_z = not (b1 < o0 or b0 > o1)
+    check(not (overlaps_x and overlaps_z),
+          f"board {i} vertical range conflicts with estimated outlet/plug zone")
+
+# Sofa leg / foot plan clearance
+for c in SP.CENTERS:
+    for lx in SP.REAR_LEG_X:
+        dx = abs(c - lx) - SP.FOOT_HALF_W - SP.REAR_LEG_HALF
+        check(dx >= 0, f"foot at x={c*1000:.0f} overlaps estimated rear leg x={lx*1000:.0f}")
+check(SP.SOFA["leg_h"] >= SP.SHELF["foot_h"] + 0.01,
+      "sofa leg vertical clearance below 10mm")
+
+# Structural checks
+d20, s20 = SP.board_deflection(20.0)
+d30, s30 = SP.board_deflection(30.0)
+check(d20 <= 0.0005, f"20kg/board deflection {d20*1000:.2f}mm > 0.50mm")
+check(d30 <= 0.00075, f"30kg/board deflection {d30*1000:.2f}mm > 0.75mm")
+check(s30 <= 5e6, f"30kg/board bending stress {s30/1e6:.2f}MPa > 5MPa")
+
+
+def stl_stats(path):
+    data = open(path, "rb").read()
+    if len(data) < 84:
+        raise ValueError(f"{path}: too short")
+    n = struct.unpack("<I", data[80:84])[0]
+    if len(data) != 84 + 50 * n:
+        raise ValueError(f"{path}: bad triangle count")
+    edges = {}
+    mn = [float("inf")] * 3
+    mx = [float("-inf")] * 3
+    degenerate = 0
+    for i in range(n):
+        vals = struct.unpack("<12fH", data[84 + 50*i:134 + 50*i])
+        vs = [vals[3:6], vals[6:9], vals[9:12]]
+        qs = [tuple(round(c, 4) for c in v) for v in vs]
+        if len(set(qs)) < 3:
+            degenerate += 1
+        for v in vs:
+            for k in range(3):
+                mn[k] = min(mn[k], v[k])
+                mx[k] = max(mx[k], v[k])
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            e = tuple(sorted((qs[a], qs[b])))
+            edges[e] = edges.get(e, 0) + 1
+    bad = [e for e, c in edges.items() if c != 2]
+    return n, degenerate, bad, [mx[i] - mn[i] for i in range(3)]
+
+
+stl_path = os.path.join(SP.HERE, "out", "board_slotted.stl")
+if os.path.exists(stl_path):
+    n, degenerate, bad, size = stl_stats(stl_path)
+    check(degenerate == 0, f"STL has {degenerate} degenerate triangles")
+    check(not bad, f"STL is non-manifold: {len(bad)} edges not shared by exactly 2 triangles")
+    check(abs(size[0] - SP.BOARD_LEN * 1000) < 0.02, f"STL length {size[0]:.3f}mm")
+    check(abs(size[1] - SP.BOARD_DEPTH * 1000) < 0.02, f"STL depth {size[1]:.3f}mm")
+    check(abs(size[2] - SP.BOARD_T * 1000) < 0.02, f"STL thickness {size[2]:.3f}mm")
+else:
+    errors.append("missing out/board_slotted.stl")
+
+# Package / PDF presence
+for name in ("board_shop_drawing.pdf", "shelf_boards_factory_package.zip"):
+    check(os.path.exists(os.path.join(SP.HERE, "out", name)), f"missing out/{name}")
+
+print(f"wall gap effective: {SP.WALL_GAP*1000:.1f}mm")
+print(f"slot: {SP.SLOT_W*1000:.1f} x {SP.SLOT_D*1000:.1f}mm, rear margin {SP.SLOT_REAR_MARGIN*1000:.1f}mm")
+print(f"support centre span: {SP.SUPPORT_CENTER_SPAN*1000:.1f}mm; clear span: {SP.CLEAR_SPAN*1000:.1f}mm")
+print(f"deflection @20kg: {d20*1000:.3f}mm; @30kg: {d30*1000:.3f}mm")
+for w in warnings:
+    print("WARN:", w)
+if errors:
+    for e in errors:
+        print("FAIL:", e)
+    sys.exit(1)
+print("ALL CHECKS PASSED")

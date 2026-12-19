@@ -3,27 +3,23 @@
 Panels:  A = side section (墙 / 架 / 沙发 三明治),  B = front elevation,
          C = plan view.   Run: python3 make_svg.py
 """
-import json, math, os
+import math, os
+import spec as SP
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-P = json.load(open(os.path.join(HERE, "params.json")))
-WALL_GAP = P["wall"]["gap"]
-S, SH = P["sofa"], P["shelf"]
-
-y_rear = WALL_GAP + SH["depth"]
-y_front = y_rear + S["D"]
-seat_rear_y = y_front - S["seat_depth"]
-z_seat = S["seat_h"]
-z_total = S["total_h"]
-cush_t = S["cushion_t"]
-lean = math.atan((seat_rear_y - cush_t - y_rear) / S["back_h"])
-top_front_y = seat_rear_y - S["back_h"] * math.tan(lean)
-x_out, x_in = S["W"] / 2, S["inner_len"] / 2
+S, SH = SP.SOFA, SP.SHELF
+WALL_GAP = SP.WALL_GAP
+y_rear = SP.Y_REAR
+y_front = SP.Y_FRONT
+seat_rear_y = SP.SEAT_REAR_Y
+z_seat = SP.Z_SEAT
+z_total = SP.Z_TOTAL
+cush_t = SP.CUSHION_T
+lean = SP.LEAN
+top_front_y = SP.TOP_FRONT_Y
+x_out, x_in = SP.X_OUT, SP.X_IN
 LH, LS, LI = S["leg_h"], S["leg_size"], S["leg_inset"]
-TV = P["tv_box"]
-INSTALLED = set(SH.get("storage_levels", [0, 1, 2, 3]))
-FOOT_END = 0.03 + SH["foot_len"]
-COLLIDE = LH < SH["foot_h"] + 0.004
+FOOT_Y0, FOOT_END = SP.FOOT_Y0, SP.FOOT_Y1
 
 FONT = "'Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei',sans-serif"
 parts = []          # svg fragments
@@ -99,7 +95,7 @@ def panel_A(ox, oy, s):
     poly(base_pts, fill=fab, stroke=fabe, sw=1.2)
     for ly in (y_rear + LI, y_front - LI - LS):
         rect(X(ly), Y(LH), LS * s, LH * s, fill=fab, stroke=fabe, sw=1.2, rx=3)
-    text(X(y_rear + LI + LS + 0.02), Y(LH / 2) + 4, f"腿高 {mm(LH)}（假设）", 11, anchor="start", color="#7a7266")
+    text(X(y_rear + LI + LS + 0.02), Y(LH / 2) + 4, f"腿高 {mm(LH)}（实测）", 11, anchor="start", color="#7a7266")
     # seat cushion
     rect(X(seat_rear_y) + 1, Y(z_seat), (y_front - seat_rear_y) * s - 2, (z_seat - S["base_h"]) * s - 1,
          fill="#dbd4c7", stroke=fabe, sw=1.2, rx=0.04 * s)
@@ -116,36 +112,20 @@ def panel_A(ox, oy, s):
 
     # ---- shelf (metal + boards)
     wood, steel = "#3d2a19", "#1c1c1f"
-    # TV carton stored standing behind the sofa (behind the boards zone)
-    tb_y0, tb_y1 = TV["y_inset"], TV["y_inset"] + TV["t"]
-    tb_z0, tb_z1 = SH["foot_h"] + 0.02, SH["foot_h"] + 0.02 + TV["h"]
-    rect(X(0.03), Y(tb_z0), (tb_y1 - 0.03) * s, 0.02 * s, fill=wood, stroke=wood, sw=1)   # 垫板
-    rect(X(tb_y0), Y(tb_z1), (tb_y1 - tb_y0) * s, (tb_z1 - tb_z0) * s,
-         fill="#c9ae82", stroke="#8a6d3f", sw=1.3, op=0.85, dash="6 4")
-    text(X((tb_y0 + tb_y1) / 2), Y((tb_z0 + tb_z1) / 2), f"电视箱 {mm(TV['w'])}×{mm(TV['t'])}×{mm(TV['h'])}（竖放）",
-         12, color="#5d4520", rot=-90, weight="600")
-
-    # foot: 250mm forward, passes UNDER the sofa base (sofa stands on legs)
-    foot_x0 = 0.03
+    # foot: 350mm forward, passes UNDER the sofa base (sofa stands on legs)
+    foot_x0 = FOOT_Y0
     fl_y = FOOT_END
     rect(X(foot_x0), Y(SH["foot_h"]), (fl_y - foot_x0) * s, SH["foot_h"] * s, fill=steel, stroke=steel, sw=1)
-    if COLLIDE:
-        rect(X(y_rear), Y(SH["foot_h"]), (fl_y - y_rear) * s, SH["foot_h"] * s,
-             fill="#d0342c", stroke="#d0342c", sw=1)
     # upright
-    rect(X(0.02), Y(SH["upright_h"]), 0.03 * s, (SH["upright_h"] - SH["foot_h"]) * s, fill=steel, stroke=steel, sw=1)
+    rect(X(SP.UPRIGHT_Y0), Y(SP.UPRIGHT_TOP_Z), SH["upright_t"] * s,
+         (SP.UPRIGHT_TOP_Z - SH["foot_h"]) * s, fill=steel, stroke=steel, sw=1)
     # boards + brackets
     for zi, zt in enumerate(SH["board_top_z"]):
-        if zi in INSTALLED:
-            rect(X(WALL_GAP), Y(zt), SH["depth"] * s, SH["board_t"] * s, fill=wood, stroke=wood, sw=1)
-            z_arm = zt - SH["board_t"]
-            rect(X(0.05), Y(z_arm), SH["bracket_len"] * s, SH["bracket_th"] * s, fill=steel, stroke=steel, sw=1)
-            rect(X(0.05), Y(z_arm), 0.004 * s, SH["bracket_plate_h"] * s, fill=steel, stroke=steel, sw=1)
-            text(X(0.30), Y(zt) + 5, f"层板顶面 {mm(zt)}", 12, anchor="start", color="#6b4a2a")
-        else:
-            rect(X(WALL_GAP), Y(zt), SH["depth"] * s, SH["board_t"] * s, fill="none",
-                 stroke="#b08a5f", sw=1.2, dash="6 4")
-            text(X(0.30), Y(zt) + 5, f"层板顶面 {mm(zt)}（放箱子时不装）", 12, anchor="start", color="#a0805c")
+        rect(X(WALL_GAP), Y(zt), SH["depth"] * s, SH["board_t"] * s, fill=wood, stroke=wood, sw=1)
+        z_arm = zt - SH["board_t"]
+        rect(X(SP.UPRIGHT_Y1), Y(z_arm), SH["bracket_len"] * s, SH["bracket_th"] * s, fill=steel, stroke=steel, sw=1)
+        rect(X(SP.UPRIGHT_Y1), Y(z_arm), 0.004 * s, SH["bracket_plate_h"] * s, fill=steel, stroke=steel, sw=1)
+        text(X(0.30), Y(zt) + 5, f"层板顶面 {mm(zt)}", 12, anchor="start", color="#6b4a2a")
 
     # ---- annotations (mm)
     # wall gap
@@ -153,7 +133,7 @@ def panel_A(ox, oy, s):
     hdim(X(WALL_GAP), X(y_rear), Y(1.42), f"板深 {mm(SH['depth'])}", 13)
     hdim(X(0), X(y_rear), Y(1.52), f"架占深 {mm(y_rear)}（含 {mm(WALL_GAP)} 墙缝）", 13)
     # shelf height
-    vdim(Y(0), Y(SH["upright_h"]), X(1.18), f"立柱 {mm(SH['upright_h'])}", 13, off=8)
+    vdim(Y(0), Y(SP.UPRIGHT_TOP_Z), X(1.18), f"立柱总高 {mm(SP.UPRIGHT_TOP_Z)}", 13, off=8)
     # visible zone above the sofa back
     vdim(Y(z_total), Y(SH["board_top_z"][-1]), X(1.27), f"露出 {mm(SH['board_top_z'][-1]-z_total)}", 12, off=8)
     # sofa heights
@@ -168,24 +148,18 @@ def panel_A(ox, oy, s):
     text(X(0.74), Y(z_seat + 0.03), f"靠背倾角≈{math.degrees(lean):.1f}°（由尺寸反推）", 11, anchor="start", color="#7a4a1e")
     # foot callout
     ax, ay = X((y_rear + fl_y) / 2), Y(SH["foot_h"] / 2)
-    if COLLIDE:
-        line(ax, ay, X(0.58), Y(0.33), "#d0342c", 1.1)
-        text(X(0.60), Y(0.35), f"底脚伸到 {mm(fl_y)} > 沙发前沿 {mm(y_rear)} → 撞底座", 12,
-             anchor="start", color="#d0342c", weight="600")
-    else:
-        line(ax, ay, X(0.58), Y(0.33), "#1b6b3a", 1.1)
-        text(X(0.60), Y(0.35), f"底脚伸到 {mm(fl_y)} → 从沙发底下穿过（腿高 {mm(LH)} 够）", 12,
-             anchor="start", color="#1b6b3a", weight="600")
-        text(X(0.60), Y(0.28), f"需确认：沙发后腿位置 > {mm(fl_y)}、腿高 ≥ {mm(SH['foot_h']+0.01)}", 11,
-             anchor="start", color="#1b6b3a")
+    line(ax, ay, X(0.58), Y(0.33), "#1b6b3a", 1.1)
+    text(X(0.60), Y(0.35), f"底脚伸到 {mm(fl_y)} → 从沙发底下穿过（腿高 {mm(LH)} 够）", 12,
+         anchor="start", color="#1b6b3a", weight="600")
+    clearance = min(SP.foot_leg_clearances()) * 1000
+    text(X(0.60), Y(0.28), f"估算后腿 x 余量 {clearance:.0f}mm；需实测复核", 11,
+         anchor="start", color="#1b6b3a")
     # usable depth in front of the uprights
     yy = Y(0.97)
-    line(X(0.05), yy, X(y_rear), yy, "#1b4f8a", 1.0)
-    for x_ in (X(0.05), X(y_rear)):
+    line(X(SP.UPRIGHT_Y1), yy, X(y_rear), yy, "#1b4f8a", 1.0)
+    for x_ in (X(SP.UPRIGHT_Y1), X(y_rear)):
         line(x_, yy - 5, x_, yy + 5, "#1b4f8a", 1.0)
-    text(X(0.27), yy - 6, f"立柱前净深 {mm(y_rear-0.05)}（箱厚 {mm(TV['t'])}）", 12, anchor="start", color="#1b4f8a", weight="600")
-    # box top vs 1.07 board
-    text(X(0.42), Y(tb_z1) - 14, f"箱顶 {mm(tb_z1)} < 靠背 {mm(z_total)} → 正好藏住", 11, anchor="start", color="#5d4520")
+    text(X(0.27), yy - 6, f"立柱前净深 {mm(SP.FRONT_CLEAR_DEPTH)}", 12, anchor="start", color="#1b4f8a", weight="600")
 
 # ======================================================================= panel B
 def panel_B(ox, oy, s):
@@ -200,15 +174,11 @@ def panel_B(ox, oy, s):
 
     # shelf (behind sofa)
     for zi, zt in enumerate(SH["board_top_z"]):
-        if zi in INSTALLED:
-            rect(X(-SH["board_len"] / 2), Y(zt), SH["board_len"] * s, SH["board_t"] * s,
-                 fill="#3d2a19", stroke="#3d2a19", sw=1)
-        else:
-            rect(X(-SH["board_len"] / 2), Y(zt), SH["board_len"] * s, SH["board_t"] * s,
-                 fill="none", stroke="#b08a5f", sw=1.1, dash="8 5")
+        rect(X(-SH["board_len"] / 2), Y(zt), SH["board_len"] * s, SH["board_t"] * s,
+             fill="#3d2a19", stroke="#3d2a19", sw=1)
     for c in SH["upright_centers_x"]:
-        rect(X(c - SH["upright_w"] / 2), Y(SH["upright_h"]), SH["upright_w"] * s,
-             (SH["upright_h"] - SH["foot_h"]) * s, fill="#1c1c1f", stroke="#1c1c1f", sw=1)
+        rect(X(c - SH["upright_w"] / 2), Y(SP.UPRIGHT_TOP_Z), SH["upright_w"] * s,
+             (SP.UPRIGHT_TOP_Z - SH["foot_h"]) * s, fill="#1c1c1f", stroke="#1c1c1f", sw=1)
 
     # sofa silhouette (translucent so hidden shelf shows through faintly)
     rect(X(-x_out), Y(z_total), S["W"] * s, z_total * s, fill="#ffffff", stroke="none", sw=0, op=0.62)
@@ -222,13 +192,9 @@ def panel_B(ox, oy, s):
     # seat
     rect(X(-x_in), Y(z_seat), S["inner_len"] * s, (z_seat - S["base_h"]) * s, fill="#dbd4c7", stroke="#8a8172", sw=1.1, op=0.55, rx=8)
     rect(X(-x_in), Y(S["base_h"]), S["inner_len"] * s, S["base_h"] * s, fill="#cfc8bb", stroke="#8a8172", sw=1.1, op=0.55)
-    # legs (front pair) + TV carton (dashed)
+    # legs (front pair)
     for lx in (-(x_out - LI - LS), x_out - LI - LS):
         rect(X(lx), Y(LH), LS * s, LH * s, fill="#cfc8bb", stroke="#8a8172", sw=1.1, op=0.8, rx=2)
-    rect(X(-TV["w"] / 2), Y(SH["foot_h"] + 0.02 + TV["h"]), TV["w"] * s, TV["h"] * s,
-         fill="none", stroke="#a17b3c", sw=1.3, dash="7 5")
-    text(X(0), Y(SH["foot_h"] + 0.02 + TV["h"] / 2), f"电视箱 {mm(TV['w'])}×{mm(TV['h'])}（竖放，虚拟）", 13,
-         color="#8a6a30", weight="600")
 
     # visible zone marker band
     rect(X(-SH["board_len"] / 2), Y(SH["board_top_z"][-1]), SH["board_len"] * s,
@@ -253,8 +219,8 @@ def panel_B(ox, oy, s):
         line(X(-SH["board_len"] / 2) - 14, Y(zt), X(-SH["board_len"] / 2) - 4, Y(zt), "#6b4a2a", 1)
         text(X(-SH["board_len"] / 2) - 18, Y(zt) + 4, f"{mm(zt)}", 11, anchor="end", color="#6b4a2a")
     # clear gap
-    z_gap = SH["board_top_z"][2] - SH["board_top_z"][1]
-    vdim(Y(SH["board_top_z"][1]), Y(SH["board_top_z"][2]), X(-0.66), f"层距 {mm(z_gap)}", 12, anchor="start")
+    z_gap = SH["board_top_z"][-1] - SH["board_top_z"][-2]
+    vdim(Y(SH["board_top_z"][-2]), Y(SH["board_top_z"][-1]), X(-0.66), f"层距 {mm(z_gap)}", 12, anchor="start")
 
 # ======================================================================= panel C
 def panel_C(ox, oy, s):
@@ -271,14 +237,15 @@ def panel_C(ox, oy, s):
     line(X(x_out - 0.10), Y(S["D"]), X(x_out + 0.10), Y(S["D"] + 0.06), "#c0504d", 1.0)
     text(X(x_out + 0.12), Y(S["D"] + 0.045), f"原位置：贴墙（前移 {mm(y_rear)}）", 12, anchor="start", color="#c0504d")
 
-    # base feet bars (from y=30 to FOOT_END, pass under the sofa)
+    # base feet bars (350mm long x 70mm wide, pass under the sofa)
     for c in SH["upright_centers_x"]:
-        rect(X(c - 0.03), Y(0.03), 0.06 * s, (FOOT_END - 0.03) * s, fill="#1c1c1f", stroke="none", sw=0, op=0.75)
+        rect(X(c - SH["foot_w"] / 2), Y(FOOT_Y0), SH["foot_w"] * s,
+             (FOOT_END - FOOT_Y0) * s, fill="#1c1c1f", stroke="none", sw=0, op=0.75)
     # shelf footprint
     rect(X(-SH["board_len"] / 2), Y(WALL_GAP), SH["board_len"] * s, SH["depth"] * s,
          fill="#3d2a19", stroke="#3d2a19", sw=1, op=0.85)
     for c in SH["upright_centers_x"]:
-        rect(X(c - 0.025), Y(0.02), 0.05 * s, 0.03 * s, fill="#111", stroke="none", sw=0)
+        rect(X(c - SH["upright_w"] / 2), Y(SP.UPRIGHT_Y0), SH["upright_w"] * s, SH["upright_t"] * s, fill="#111", stroke="none", sw=0)
     text(X(0), Y(WALL_GAP + SH["depth"] / 2) + 5, f"展示架 {mm(SH['board_len'])}×{mm(SH['depth'])}", 13, color="#fff", weight="600")
 
     # sofa at new position
@@ -287,11 +254,7 @@ def panel_C(ox, oy, s):
     for sx in (-1, 1):
         ax0 = -x_out if sx < 0 else x_in
         rect(X(ax0), Y(y_rear), S["arm_w"] * s, S["D"] * s, fill="#b9b2a4", stroke="#8a8172", sw=1.0, op=0.8)
-    # TV carton footprint + sofa legs
-    rect(X(-TV["w"] / 2), Y(TV["y_inset"]), TV["w"] * s, TV["t"] * s,
-         fill="#c9ae82", stroke="#8a6d3f", sw=1.2, op=0.9, dash="6 4")
-    text(X(0), Y(TV["y_inset"] + TV["t"] / 2) + 5, f"电视箱 {mm(TV['w'])}×{mm(TV['t'])}", 12,
-         color="#4a3a1c", weight="600")
+    # sofa legs
     for lx in (-(x_out - LI - LS), x_out - LI - LS):
         for ly in (y_rear + LI, y_front - LI - LS):
             rect(X(lx), Y(ly), LS * s, LS * s, fill="#6f6759", stroke="none", sw=0)
